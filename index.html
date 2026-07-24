@@ -282,6 +282,42 @@
 
   <div id="printRoot" aria-hidden="true"></div>
 
+
+  <div id="photoAdjustModal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="photoAdjustTitle">
+    <div class="modal-card photo-adjust-modal-card">
+      <div class="modal-head">
+        <div><strong id="photoAdjustTitle">Atur Foto</strong><small>Perubahan terlihat langsung pada pratinjau</small></div>
+        <button id="closePhotoAdjustModal" class="icon-btn" aria-label="Tutup">×</button>
+      </div>
+      <div class="photo-adjust-workspace">
+        <div class="photo-adjust-preview-stage">
+          <div id="photoAdjustPreview" class="photo-adjust-preview portrait"><img id="photoAdjustPreviewImage" alt="Pratinjau pengaturan foto" /></div>
+        </div>
+        <div class="photo-adjust-controls">
+          <div class="rotate-control-row">
+            <span>Rotasi</span>
+            <div class="rotate-buttons">
+              <button id="photoRotateLeft" class="btn btn-light btn-small" type="button">↶ 90°</button>
+              <input id="photoRotateNumber" type="number" min="-180" max="180" step="1" value="0" aria-label="Rotasi derajat" />
+              <button id="photoRotateRight" class="btn btn-light btn-small" type="button">↷ 90°</button>
+            </div>
+          </div>
+          <label class="adjust-slider-row"><span>Zoom</span><input id="photoZoomRange" type="range" min="50" max="300" step="1" value="100" /><input id="photoZoomNumber" type="number" min="50" max="300" step="1" value="100" /><em>%</em></label>
+          <label class="adjust-slider-row"><span>Geser X</span><input id="photoOffsetXRange" type="range" min="-100" max="100" step="1" value="0" /><input id="photoOffsetXNumber" type="number" min="-100" max="100" step="1" value="0" /><em>%</em></label>
+          <label class="adjust-slider-row"><span>Geser Y</span><input id="photoOffsetYRange" type="range" min="-100" max="100" step="1" value="0" /><input id="photoOffsetYNumber" type="number" min="-100" max="100" step="1" value="0" /><em>%</em></label>
+          <div class="adjust-group-label">Warna</div>
+          <label class="adjust-slider-row"><span>Brightness</span><input id="photoBrightnessRange" type="range" min="0" max="200" step="1" value="100" /><input id="photoBrightnessNumber" type="number" min="0" max="200" step="1" value="100" /><em>%</em></label>
+          <label class="adjust-slider-row"><span>Kontras</span><input id="photoContrastRange" type="range" min="0" max="200" step="1" value="100" /><input id="photoContrastNumber" type="number" min="0" max="200" step="1" value="100" /><em>%</em></label>
+        </div>
+      </div>
+      <div class="modal-actions photo-adjust-actions">
+        <button id="resetPhotoAdjust" class="btn btn-light">Reset</button>
+        <button id="cancelPhotoAdjust" class="btn btn-secondary">Batal</button>
+        <button id="applyPhotoAdjust" class="btn btn-primary">Terapkan</button>
+      </div>
+    </div>
+  </div>
+
   <div id="cropModal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cropModalTitle">
     <div class="modal-card crop-modal-card">
       <div class="modal-head">

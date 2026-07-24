@@ -5,6 +5,7 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const uid = () => Math.random().toString(36).slice(2, 9);
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const numberOr = (value, fallback) => { const numeric = Number(value); return Number.isFinite(numeric) ? numeric : fallback; };
 
   const PAPER = {
     a4: [210, 297],
@@ -17,6 +18,8 @@
     route: 'home',
     photoItems: [],
     photoZoom: 0.72,
+    photoEditorItemId: null,
+    photoEditorSnapshot: null,
     bgItemId: null,
     bgOriginalImageData: null,
     bgSourceSize: null,
@@ -333,6 +336,26 @@
     clone.style.zoom = '1';
     clone.style.margin = '0';
     clone.style.boxShadow = 'none';
+    $$('.sheet-cut-line.vertical', clone).forEach(line => {
+      line.style.background = 'transparent';
+      line.style.width = '0';
+      line.style.borderLeft = '.24mm solid #000';
+      line.style.display = 'block';
+      line.style.opacity = '1';
+    });
+    $$('.sheet-cut-line.horizontal', clone).forEach(line => {
+      line.style.background = 'transparent';
+      line.style.height = '0';
+      line.style.borderTop = '.24mm solid #000';
+      line.style.display = 'block';
+      line.style.opacity = '1';
+    });
+    $$('.sheet-cut-dot', clone).forEach(dot => {
+      dot.style.background = 'transparent';
+      dot.style.border = '.28mm solid #000';
+      dot.style.display = 'block';
+      dot.style.opacity = '1';
+    });
     printRoot.append(clone);
 
     document.body.classList.add('printing', className);
@@ -367,6 +390,8 @@
         offsetX: 0,
         offsetY: 0,
         rotate: 0,
+        brightness: 100,
+        contrast: 100,
         orientation: 'portrait',
         editorOpen: false,
         frameOpen: false,
@@ -425,6 +450,35 @@
     return { base, frame, outer, photoArea, frameArea };
   }
 
+  function normalizeAngle(value) {
+    let angle = Number(value) || 0;
+    while (angle > 180) angle -= 360;
+    while (angle < -180) angle += 360;
+    return angle;
+  }
+
+  function getPhotoImageStyle(item, includeGlobalMode = true) {
+    const dimensions = getPhotoDimensions(item);
+    const landscape = item.orientation === 'landscape';
+    const widthPercent = landscape ? (dimensions.h / dimensions.w) * 100 : 100;
+    const heightPercent = landscape ? (dimensions.w / dimensions.h) * 100 : 100;
+    const extraRotate = landscape ? 90 : 0;
+    const grayscale = includeGlobalMode && $('#photoColorMode')?.value === 'bw' ? ' grayscale(100%)' : '';
+    return {
+      left: `${50 + (Number(item.offsetX) || 0)}%`,
+      top: `${50 + (Number(item.offsetY) || 0)}%`,
+      width: `${widthPercent}%`,
+      height: `${heightPercent}%`,
+      transform: `translate(-50%, -50%) scale(${Number(item.zoom) || 1}) rotate(${normalizeAngle(item.rotate) + extraRotate}deg)`,
+      filter: `brightness(${clamp(numberOr(item.brightness, 100), 0, 200)}%) contrast(${clamp(numberOr(item.contrast, 100), 0, 200)}%)${grayscale}`
+    };
+  }
+
+  function photoStyleAttribute(item) {
+    const style = getPhotoImageStyle(item);
+    return Object.entries(style).map(([key, value]) => `${key.replace(/[A-Z]/g, match => `-${match.toLowerCase()}`)}:${value}`).join(';');
+  }
+
   function renderPhotoItems() {
     const container = $('#photoItems');
     if (!state.photoItems.length) {
@@ -446,9 +500,19 @@
       return `
       <article class="photo-item" data-id="${item.id}">
         <div class="photo-item-head">
-          <div class="photo-thumb-wrap ${item.orientation === 'landscape' ? 'landscape' : 'portrait'}"><img src="${item.src}" alt="${escapeHtml(item.name)}" /></div>
-          <div class="photo-item-title"><strong>${escapeHtml(item.name)}</strong><small>${summary} · ${orientationLabel}</small></div>
-          <button class="icon-btn" data-action="delete-photo" title="Hapus">×</button>
+          <button class="photo-thumb-wrap ${item.orientation === 'landscape' ? 'landscape' : 'portrait'}" data-action="open-photo-adjust" title="Atur foto">
+            <img src="${item.src}" alt="${escapeHtml(item.name)}" style="${photoStyleAttribute(item)}" />
+          </button>
+          <div class="photo-item-title">
+            <strong>${escapeHtml(item.name)}</strong>
+            <small>${summary} · ${orientationLabel}</small>
+            <button class="btn btn-secondary btn-small full" data-action="open-photo-adjust">Atur Foto</button>
+          </div>
+          <div class="photo-head-actions">
+            <button class="btn btn-light" data-action="toggle-orientation" title="Ubah ke ${orientationTarget}" aria-label="Ubah ke ${orientationTarget}">↔</button>
+            <button class="btn btn-light" data-action="duplicate-photo" title="Salin foto" aria-label="Salin foto">⧉</button>
+            <button class="btn btn-light delete-head-action" data-action="delete-photo" title="Hapus" aria-label="Hapus">×</button>
+          </div>
         </div>
         <div class="photo-item-body">
           <div class="form-grid two">
@@ -467,23 +531,11 @@
             <label>Lebar dasar (mm)<input data-field="width" type="number" min="10" max="200" step="0.5" value="${item.width}" /></label>
             <label>Tinggi dasar (mm)<input data-field="height" type="number" min="10" max="250" step="0.5" value="${item.height}" /></label>
           </div>
-          <div class="photo-quick-actions">
-            <button class="btn btn-light btn-small" data-action="toggle-orientation" title="Ubah susunan foto pada kertas">↔ Ubah ke ${orientationTarget}</button>
-            <button class="btn btn-light btn-small" data-action="duplicate-photo" title="Buat salinan untuk ukuran lain">⧉ Salin</button>
+          <div class="photo-primary-actions">
+            <button class="btn btn-light btn-small" data-action="toggle-orientation">↔ Ubah ke ${orientationTarget}</button>
+            <button class="btn btn-light btn-small" data-action="duplicate-photo">⧉ Salin</button>
           </div>
           <div class="photo-toggle-stack">
-            <button class="btn btn-secondary btn-small photo-adjust-toggle ${item.editorOpen ? 'active' : ''}" data-action="toggle-adjustments" aria-expanded="${item.editorOpen ? 'true' : 'false'}">
-              Atur Zoom, Rotasi & Geser <span>${item.editorOpen ? '▴' : '▾'}</span>
-            </button>
-            <div class="photo-adjust-panel ${item.editorOpen ? '' : 'hidden'}">
-              <div class="form-grid two numeric-edit-grid">
-                <label>Zoom (%)<input data-field="zoom" data-scale="100" type="number" min="50" max="300" step="1" value="${Math.round(item.zoom * 100)}" /></label>
-                <label>Rotasi (°)<input data-field="rotate" type="number" min="-180" max="180" step="1" value="${item.rotate}" /></label>
-                <label>Geser X (%)<input data-field="offsetX" type="number" min="-100" max="100" step="1" value="${item.offsetX}" /></label>
-                <label>Geser Y (%)<input data-field="offsetY" type="number" min="-100" max="100" step="1" value="${item.offsetY}" /></label>
-              </div>
-              <button class="btn btn-light btn-small full" data-action="reset-position">Reset Posisi</button>
-            </div>
             <button class="btn btn-secondary btn-small photo-frame-toggle ${item.frameOpen ? 'active' : ''}" data-action="toggle-frame" aria-expanded="${item.frameOpen ? 'true' : 'false'}">
               Frame <span>${item.frameOpen ? '▴' : '▾'}</span>
             </button>
@@ -584,19 +636,9 @@
     img.src = item.src;
     img.alt = '';
     img.style.position = 'absolute';
-    img.style.left = `${50 + item.offsetX}%`;
-    img.style.top = `${50 + item.offsetY}%`;
     img.style.objectFit = 'cover';
-    const extraRotate = item.orientation === 'landscape' ? 90 : 0;
-    if (item.orientation === 'landscape') {
-      img.style.width = `${box.photoArea.h}mm`;
-      img.style.height = `${box.photoArea.w}mm`;
-    } else {
-      img.style.width = '100%';
-      img.style.height = '100%';
-    }
-    img.style.transform = `translate(-50%, -50%) scale(${item.zoom}) rotate(${item.rotate + extraRotate}deg)`;
-    if ($('#photoColorMode').value === 'bw') img.style.filter = 'grayscale(100%)';
+    const visual = getPhotoImageStyle(item);
+    Object.assign(img.style, visual);
     photoWrap.append(img);
     slot.append(photoWrap);
     return slot;
@@ -748,6 +790,117 @@
     renderPhotoSheet();
   }
 
+  function activePhotoEditorItem() {
+    return state.photoItems.find(item => item.id === state.photoEditorItemId) || null;
+  }
+
+  function updatePhotoCardPreview(item) {
+    const article = $(`.photo-item[data-id="${item.id}"]`);
+    if (!article) return;
+    const wrap = $('.photo-thumb-wrap', article);
+    const img = $('.photo-thumb-wrap img', article);
+    if (!wrap || !img) return;
+    wrap.classList.toggle('landscape', item.orientation === 'landscape');
+    wrap.classList.toggle('portrait', item.orientation !== 'landscape');
+    Object.assign(img.style, getPhotoImageStyle(item));
+  }
+
+  function updatePhotoAdjustPreview() {
+    const item = activePhotoEditorItem();
+    if (!item) return;
+    const preview = $('#photoAdjustPreview');
+    const img = $('#photoAdjustPreviewImage');
+    const dimensions = getPhotoDimensions(item);
+    preview.classList.toggle('landscape', item.orientation === 'landscape');
+    preview.classList.toggle('portrait', item.orientation !== 'landscape');
+    preview.style.aspectRatio = `${dimensions.w} / ${dimensions.h}`;
+    img.src = item.src;
+    Object.assign(img.style, getPhotoImageStyle(item));
+    updatePhotoCardPreview(item);
+  }
+
+  function setPhotoAdjustValue(field, displayValue) {
+    const item = activePhotoEditorItem();
+    if (!item) return;
+    let value = Number(displayValue);
+    if (!Number.isFinite(value)) return;
+    if (field === 'zoom') item.zoom = clamp(value, 50, 300) / 100;
+    if (field === 'rotate') item.rotate = normalizeAngle(clamp(value, -180, 180));
+    if (field === 'offsetX') item.offsetX = clamp(value, -100, 100);
+    if (field === 'offsetY') item.offsetY = clamp(value, -100, 100);
+    if (field === 'brightness') item.brightness = clamp(value, 0, 200);
+    if (field === 'contrast') item.contrast = clamp(value, 0, 200);
+    updatePhotoAdjustPreview();
+    renderPhotoSheet();
+  }
+
+  function syncPhotoAdjustControls(item) {
+    const values = {
+      zoom: Math.round((Number(item.zoom) || 1) * 100),
+      rotate: normalizeAngle(item.rotate),
+      offsetX: Number(item.offsetX) || 0,
+      offsetY: Number(item.offsetY) || 0,
+      brightness: clamp(numberOr(item.brightness, 100), 0, 200),
+      contrast: clamp(numberOr(item.contrast, 100), 0, 200)
+    };
+    $('#photoZoomRange').value = $('#photoZoomNumber').value = values.zoom;
+    $('#photoRotateNumber').value = values.rotate;
+    $('#photoOffsetXRange').value = $('#photoOffsetXNumber').value = values.offsetX;
+    $('#photoOffsetYRange').value = $('#photoOffsetYNumber').value = values.offsetY;
+    $('#photoBrightnessRange').value = $('#photoBrightnessNumber').value = values.brightness;
+    $('#photoContrastRange').value = $('#photoContrastNumber').value = values.contrast;
+  }
+
+  function openPhotoAdjustEditor(itemId) {
+    const item = state.photoItems.find(entry => entry.id === itemId);
+    if (!item) return;
+    state.photoEditorItemId = itemId;
+    state.photoEditorSnapshot = {
+      zoom: item.zoom,
+      rotate: item.rotate,
+      offsetX: item.offsetX,
+      offsetY: item.offsetY,
+      brightness: item.brightness,
+      contrast: item.contrast
+    };
+    $('#photoAdjustTitle').textContent = `Atur Foto — ${item.name}`;
+    syncPhotoAdjustControls(item);
+    $('#photoAdjustModal').classList.remove('hidden');
+    requestAnimationFrame(updatePhotoAdjustPreview);
+  }
+
+  function closePhotoAdjustEditor(applyChanges = true) {
+    const item = activePhotoEditorItem();
+    if (!applyChanges && item && state.photoEditorSnapshot) Object.assign(item, state.photoEditorSnapshot);
+    $('#photoAdjustModal').classList.add('hidden');
+    state.photoEditorItemId = null;
+    state.photoEditorSnapshot = null;
+    renderPhotoItems();
+    renderPhotoSheet();
+  }
+
+  function resetPhotoAdjustEditor() {
+    const item = activePhotoEditorItem();
+    if (!item) return;
+    Object.assign(item, { zoom: 1, rotate: 0, offsetX: 0, offsetY: 0, brightness: 100, contrast: 100 });
+    syncPhotoAdjustControls(item);
+    updatePhotoAdjustPreview();
+    renderPhotoSheet();
+  }
+
+  function bindPhotoAdjustPair(rangeId, numberId, field) {
+    const range = $(rangeId);
+    const number = $(numberId);
+    range.addEventListener('input', () => {
+      number.value = range.value;
+      setPhotoAdjustValue(field, range.value);
+    });
+    number.addEventListener('input', () => {
+      range.value = number.value;
+      setPhotoAdjustValue(field, number.value);
+    });
+  }
+
   function initPhotoModule() {
     $('#photoUpload').addEventListener('change', event => {
       addPhotoFiles([...event.target.files]).catch(error => alert(error.message));
@@ -765,10 +918,9 @@
       const article = actionButton.closest('.photo-item');
       const item = state.photoItems.find(entry => entry.id === article?.dataset.id);
       if (!item) return;
+      if (actionButton.dataset.action === 'open-photo-adjust') return openPhotoAdjustEditor(item.id);
       if (actionButton.dataset.action === 'delete-photo') state.photoItems = state.photoItems.filter(entry => entry.id !== item.id);
-      if (actionButton.dataset.action === 'reset-photo') Object.assign(item, { src: item.originalSrc, zoom: 1, offsetX: 0, offsetY: 0, rotate: 0 });
-      if (actionButton.dataset.action === 'reset-position') Object.assign(item, { zoom: 1, offsetX: 0, offsetY: 0, rotate: 0 });
-      if (actionButton.dataset.action === 'toggle-adjustments') item.editorOpen = !item.editorOpen;
+      if (actionButton.dataset.action === 'reset-photo') Object.assign(item, { src: item.originalSrc, zoom: 1, offsetX: 0, offsetY: 0, rotate: 0, brightness: 100, contrast: 100 });
       if (actionButton.dataset.action === 'toggle-frame') item.frameOpen = !item.frameOpen;
       if (actionButton.dataset.action === 'frame-mode') item.frameMode = actionButton.dataset.value;
       if (actionButton.dataset.action === 'toggle-orientation') item.orientation = item.orientation === 'landscape' ? 'portrait' : 'landscape';
@@ -792,6 +944,30 @@
       $('#photoPreviewZoomLabel').textContent = `${Math.round(state.photoZoom * 100)}%`;
       renderPhotoSheet();
     }));
+    bindPhotoAdjustPair('#photoZoomRange', '#photoZoomNumber', 'zoom');
+    bindPhotoAdjustPair('#photoOffsetXRange', '#photoOffsetXNumber', 'offsetX');
+    bindPhotoAdjustPair('#photoOffsetYRange', '#photoOffsetYNumber', 'offsetY');
+    bindPhotoAdjustPair('#photoBrightnessRange', '#photoBrightnessNumber', 'brightness');
+    bindPhotoAdjustPair('#photoContrastRange', '#photoContrastNumber', 'contrast');
+    $('#photoRotateNumber').addEventListener('input', event => setPhotoAdjustValue('rotate', event.target.value));
+    $('#photoRotateLeft').addEventListener('click', () => {
+      const item = activePhotoEditorItem();
+      if (!item) return;
+      const value = normalizeAngle((Number(item.rotate) || 0) - 90);
+      $('#photoRotateNumber').value = value;
+      setPhotoAdjustValue('rotate', value);
+    });
+    $('#photoRotateRight').addEventListener('click', () => {
+      const item = activePhotoEditorItem();
+      if (!item) return;
+      const value = normalizeAngle((Number(item.rotate) || 0) + 90);
+      $('#photoRotateNumber').value = value;
+      setPhotoAdjustValue('rotate', value);
+    });
+    $('#resetPhotoAdjust').addEventListener('click', resetPhotoAdjustEditor);
+    $('#applyPhotoAdjust').addEventListener('click', () => closePhotoAdjustEditor(true));
+    $('#cancelPhotoAdjust').addEventListener('click', () => closePhotoAdjustEditor(false));
+    $('#closePhotoAdjustModal').addEventListener('click', () => closePhotoAdjustEditor(false));
     $('#closeBgModal').addEventListener('click', () => $('#bgModal').classList.add('hidden'));
     $('#previewBgRemovalBtn').addEventListener('click', previewBackgroundRemoval);
     $('#applyBgRemovalBtn').addEventListener('click', applyBackgroundRemoval);
@@ -1242,6 +1418,9 @@
   function resetCustomerData() {
     if (!confirm('Hapus seluruh foto dan KTP pelanggan dari aplikasi?')) return;
     state.photoItems = [];
+    state.photoEditorItemId = null;
+    state.photoEditorSnapshot = null;
+    $('#photoAdjustModal').classList.add('hidden');
     state.ktp.front = '';
     state.ktp.back = '';
     renderPhotoItems();

@@ -1,30 +1,55 @@
-# Print Studio FC v5
+# Print Studio FC v6
 
-Versi ini memperbaiki perilaku orientasi dan jarak pada modul Cetak Pasfoto.
+Versi ini memperbaiki keluaran tanda potong dan merombak editor foto agar lebih nyaman digunakan melalui HP.
 
-## Perubahan v5
+## Perubahan utama
 
-### 1. Portrait dan landscape benar-benar berbeda
-- Mode **Potret** menggunakan ukuran dasar, misalnya 30 × 40 mm.
-- Mode **Lanskap** menukar ukuran menjadi 40 × 30 mm.
-- Isi gambar ikut diputar 90° dan disesuaikan ke bingkai landscape, bukan hanya mengubah bentuk canvas.
-- Zoom, rotasi tambahan, dan pergeseran tetap dapat digunakan setelah orientasi diubah.
+### 1. Tanda potong pada cetak/PDF
 
-### 2. Jarak hanya untuk ukuran foto yang berbeda
-- Kolom **Jarak antarukuran** hanya memberi ruang ketika ukuran atau orientasi foto berubah.
-- Foto dengan ukuran sama disusun rapat, edge-to-edge, tanpa jarak.
-- Bila foto dengan ukuran berbeda masih muat dalam baris yang sama, jarak hanya muncul pada batas pergantian ukuran.
-- Jika ukuran yang sama berlanjut ke baris berikutnya, antarbaris tetap rapat.
-- Frame tetap menjadi bagian dari setiap foto dan tidak menggunakan nilai jarak layout.
+- Tanda potong sekarang menggunakan garis berbasis `border`, bukan warna latar CSS.
+- Garis tetap muncul walaupun opsi **Background graphics** pada dialog cetak tidak diaktifkan.
+- Perbaikan berlaku pada menu Pasfoto dan KTP.
+- Gaya garis juga ditanamkan langsung pada salinan lembar yang dikirim ke dialog cetak.
 
-### 3. Tanda potong mengikuti susunan baru
-- Pada foto yang rapat, tanda potong berada di batas bersama antar foto.
-- Pada ruang antarukuran, tanda potong berada di titik tengah ruang tersebut.
+### 2. Thumbnail pasfoto aktif
 
-## Berkas yang perlu diunggah ke GitHub
+Thumbnail di samping nama berkas sekarang langsung memperlihatkan:
+
+- orientasi potret/lanskap;
+- zoom;
+- rotasi;
+- pergeseran X dan Y;
+- brightness;
+- kontras;
+- mode hitam putih.
+
+Tombol **Atur Foto**, orientasi, salin, dan hapus ditempatkan pada bagian atas kartu agar mudah dijangkau di HP.
+
+### 3. Editor foto baru
+
+Tombol **Atur Foto** membuka jendela editor seperti referensi video, dengan:
+
+- pratinjau besar;
+- tombol rotasi kiri/kanan 90°;
+- input angka rotasi;
+- slider dan input angka Zoom;
+- slider dan input angka Geser X;
+- slider dan input angka Geser Y;
+- slider dan input angka Brightness;
+- slider dan input angka Kontras;
+- Reset, Batal, dan Terapkan.
+
+Perubahan terlihat langsung pada pratinjau editor dan layout kertas.
+
+## Cara memperbarui GitHub Pages
+
+Timpa berkas berikut pada repository:
+
 - `index.html`
 - `styles.css`
 - `app.js`
-- `.nojekyll`
+- `README.md`
 
-Timpa berkas lama di root repository, lalu commit perubahan.
+Commit dengan pesan, misalnya:
+
+`Update Print Studio FC v6`
