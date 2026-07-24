@@ -97,14 +97,90 @@
     routeTo(['photo', 'ktp'].includes(initial) ? initial : 'home');
   }
 
-  function createCutGuides(style) {
-    if (style === 'corners') {
-      return '<i class="cut-corner tl"></i><i class="cut-corner tr"></i><i class="cut-corner bl"></i><i class="cut-corner br"></i>';
+  function uniqueCoordinates(values, precision = 3) {
+    const factor = 10 ** precision;
+    return [...new Set(values.map(value => Math.round(value * factor) / factor))].sort((a, b) => a - b);
+  }
+
+  function addSheetCutGuides(sheet, placements, gap, style, paperW, paperH) {
+    $$('.cut-guide-layer', sheet).forEach(layer => layer.remove());
+    if (style === 'none' || !placements.length) return;
+
+    const halfGap = Math.max(0, gap) / 2;
+    const minX = Math.max(0, Math.min(...placements.map(item => item.x - halfGap)));
+    const maxX = Math.min(paperW, Math.max(...placements.map(item => item.x + item.w + halfGap)));
+    const minY = Math.max(0, Math.min(...placements.map(item => item.y - halfGap)));
+    const maxY = Math.min(paperH, Math.max(...placements.map(item => item.y + item.h + halfGap)));
+    const xCuts = uniqueCoordinates(placements.flatMap(item => [
+      Math.max(0, item.x - halfGap),
+      Math.min(paperW, item.x + item.w + halfGap)
+    ]));
+    const yCuts = uniqueCoordinates(placements.flatMap(item => [
+      Math.max(0, item.y - halfGap),
+      Math.min(paperH, item.y + item.h + halfGap)
+    ]));
+
+    const layer = document.createElement('div');
+    layer.className = `cut-guide-layer cut-guide-${style}`;
+    const lineLength = 5.5;
+    const lineOffset = 1.2;
+
+    if (style === 'lines') {
+      xCuts.forEach(x => {
+        const top = document.createElement('i');
+        top.className = 'sheet-cut-line vertical';
+        top.style.left = `${x}mm`;
+        top.style.top = `${Math.max(0, minY - lineLength - lineOffset)}mm`;
+        top.style.height = `${Math.min(lineLength, Math.max(0, minY - lineOffset))}mm`;
+        layer.append(top);
+
+        const bottom = document.createElement('i');
+        bottom.className = 'sheet-cut-line vertical';
+        bottom.style.left = `${x}mm`;
+        bottom.style.top = `${Math.min(paperH, maxY + lineOffset)}mm`;
+        bottom.style.height = `${Math.min(lineLength, Math.max(0, paperH - maxY - lineOffset))}mm`;
+        layer.append(bottom);
+      });
+
+      yCuts.forEach(y => {
+        const left = document.createElement('i');
+        left.className = 'sheet-cut-line horizontal';
+        left.style.top = `${y}mm`;
+        left.style.left = `${Math.max(0, minX - lineLength - lineOffset)}mm`;
+        left.style.width = `${Math.min(lineLength, Math.max(0, minX - lineOffset))}mm`;
+        layer.append(left);
+
+        const right = document.createElement('i');
+        right.className = 'sheet-cut-line horizontal';
+        right.style.top = `${y}mm`;
+        right.style.left = `${Math.min(paperW, maxX + lineOffset)}mm`;
+        right.style.width = `${Math.min(lineLength, Math.max(0, paperW - maxX - lineOffset))}mm`;
+        layer.append(right);
+      });
     }
+
     if (style === 'dots') {
-      return '<i class="cut-dot tl"></i><i class="cut-dot tr"></i><i class="cut-dot bl"></i><i class="cut-dot br"></i>';
+      xCuts.forEach(x => {
+        [minY, maxY].forEach(y => {
+          const dot = document.createElement('i');
+          dot.className = 'sheet-cut-dot';
+          dot.style.left = `${x}mm`;
+          dot.style.top = `${y}mm`;
+          layer.append(dot);
+        });
+      });
+      yCuts.forEach(y => {
+        [minX, maxX].forEach(x => {
+          const dot = document.createElement('i');
+          dot.className = 'sheet-cut-dot';
+          dot.style.left = `${x}mm`;
+          dot.style.top = `${y}mm`;
+          layer.append(dot);
+        });
+      });
     }
-    return '';
+
+    sheet.append(layer);
   }
 
   function packRects(rectangles, paperW, paperH, margin, gap) {
@@ -195,7 +271,9 @@
         zoom: 1,
         offsetX: 0,
         offsetY: 0,
-        rotate: 0
+        rotate: 0,
+        orientation: 'portrait',
+        editorOpen: false
       });
     }
     renderPhotoItems();
@@ -208,6 +286,16 @@
     return ['20x30', '30x40', '40x60', '35x45'].includes(key) ? key : 'custom';
   }
 
+  function getPhotoDimensions(item) {
+    const width = Math.max(1, Number(item.width) || 1);
+    const height = Math.max(1, Number(item.height) || 1);
+    const shortSide = Math.min(width, height);
+    const longSide = Math.max(width, height);
+    return item.orientation === 'landscape'
+      ? { w: longSide, h: shortSide }
+      : { w: shortSide, h: longSide };
+  }
+
   function renderPhotoItems() {
     const container = $('#photoItems');
     if (!state.photoItems.length) {
@@ -217,12 +305,15 @@
     container.innerHTML = state.photoItems.map(item => {
       const preset = photoPresetValue(item);
       const isCustom = preset === 'custom';
-      const summary = isCustom ? `${item.width} × ${item.height} mm · ${item.qty} lembar` : `${item.qty} lembar`;
+      const dimensions = getPhotoDimensions(item);
+      const summary = isCustom ? `${dimensions.w} × ${dimensions.h} mm · ${item.qty} lembar` : `${item.qty} lembar`;
+      const orientationLabel = item.orientation === 'landscape' ? 'Lanskap' : 'Potret';
+      const orientationTarget = item.orientation === 'landscape' ? 'Potret' : 'Lanskap';
       return `
       <article class="photo-item" data-id="${item.id}">
         <div class="photo-item-head">
-          <img class="photo-thumb" src="${item.src}" alt="${escapeHtml(item.name)}" />
-          <div class="photo-item-title"><strong>${escapeHtml(item.name)}</strong><small>${summary}</small></div>
+          <img class="photo-thumb ${item.orientation === 'landscape' ? 'landscape' : ''}" src="${item.src}" alt="${escapeHtml(item.name)}" />
+          <div class="photo-item-title"><strong>${escapeHtml(item.name)}</strong><small>${summary} · ${orientationLabel}</small></div>
           <button class="icon-btn" data-action="delete-photo" title="Hapus">×</button>
         </div>
         <div class="photo-item-body">
@@ -239,17 +330,27 @@
             <label>Jumlah<input data-field="qty" type="number" min="1" max="100" value="${item.qty}" /></label>
           </div>
           <div class="form-grid two custom-size-grid ${isCustom ? '' : 'hidden'}">
-            <label>Lebar (mm)<input data-field="width" type="number" min="10" max="200" step="0.5" value="${item.width}" /></label>
-            <label>Tinggi (mm)<input data-field="height" type="number" min="10" max="250" step="0.5" value="${item.height}" /></label>
+            <label>Lebar dasar (mm)<input data-field="width" type="number" min="10" max="200" step="0.5" value="${item.width}" /></label>
+            <label>Tinggi dasar (mm)<input data-field="height" type="number" min="10" max="250" step="0.5" value="${item.height}" /></label>
           </div>
-          <div class="form-grid two">
-            <label>Zoom<input data-field="zoom" type="range" min="1" max="2.5" step="0.02" value="${item.zoom}" /></label>
-            <label>Rotasi<input data-field="rotate" type="range" min="-180" max="180" step="1" value="${item.rotate}" /></label>
-            <label>Geser X<input data-field="offsetX" type="range" min="-50" max="50" step="1" value="${item.offsetX}" /></label>
-            <label>Geser Y<input data-field="offsetY" type="range" min="-50" max="50" step="1" value="${item.offsetY}" /></label>
+          <div class="photo-quick-actions">
+            <button class="btn btn-light btn-small" data-action="toggle-orientation" title="Ubah susunan foto pada kertas">↔ Ubah ke ${orientationTarget}</button>
+            <button class="btn btn-light btn-small" data-action="duplicate-photo" title="Buat salinan untuk ukuran lain">⧉ Salin</button>
+          </div>
+          <button class="btn btn-secondary btn-small photo-adjust-toggle ${item.editorOpen ? 'active' : ''}" data-action="toggle-adjustments" aria-expanded="${item.editorOpen ? 'true' : 'false'}">
+            Atur Zoom, Rotasi & Geser <span>${item.editorOpen ? '▴' : '▾'}</span>
+          </button>
+          <div class="photo-adjust-panel ${item.editorOpen ? '' : 'hidden'}">
+            <div class="form-grid two numeric-edit-grid">
+              <label>Zoom (%)<input data-field="zoom" data-scale="100" type="number" min="50" max="300" step="1" value="${Math.round(item.zoom * 100)}" /></label>
+              <label>Rotasi (°)<input data-field="rotate" type="number" min="-180" max="180" step="1" value="${item.rotate}" /></label>
+              <label>Geser X (%)<input data-field="offsetX" type="number" min="-100" max="100" step="1" value="${item.offsetX}" /></label>
+              <label>Geser Y (%)<input data-field="offsetY" type="number" min="-100" max="100" step="1" value="${item.offsetY}" /></label>
+            </div>
+            <button class="btn btn-light btn-small full" data-action="reset-position">Reset Posisi</button>
           </div>
           <div class="photo-item-actions">
-            <button class="btn btn-light btn-small" data-action="reset-photo">Reset Edit</button>
+            <button class="btn btn-light btn-small" data-action="reset-photo">Pulihkan Foto</button>
             <button class="btn btn-secondary btn-small" data-action="remove-bg">Hapus Background</button>
           </div>
         </div>
@@ -271,14 +372,15 @@
       }
       renderPhotoItems();
     } else if (field) {
-      item[field] = Number(control.value);
+      const numericValue = Number(control.value);
+      item[field] = control.dataset.scale ? numericValue / Number(control.dataset.scale) : numericValue;
     }
     renderPhotoSheet();
   }
 
   function makePhotoSlot(item, placement, cutStyle) {
     const slot = document.createElement('div');
-    slot.className = `print-item ${cutStyle !== 'none' ? `cut-${cutStyle}` : ''}`;
+    slot.className = 'print-item';
     slot.style.left = `${placement.x}mm`;
     slot.style.top = `${placement.y}mm`;
     slot.style.width = `${placement.w}mm`;
@@ -291,7 +393,6 @@
     img.style.transform = `translate(${item.offsetX}%, ${item.offsetY}%) scale(${item.zoom}) rotate(${item.rotate}deg)`;
     frame.append(img);
     slot.append(frame);
-    slot.insertAdjacentHTML('beforeend', createCutGuides(cutStyle));
     return slot;
   }
 
@@ -313,7 +414,8 @@
 
     const rectangles = [];
     for (const item of state.photoItems) {
-      for (let index = 0; index < item.qty; index += 1) rectangles.push({ w: item.width, h: item.height, itemId: item.id });
+      const dimensions = getPhotoDimensions(item);
+      for (let index = 0; index < item.qty; index += 1) rectangles.push({ w: dimensions.w, h: dimensions.h, itemId: item.id });
     }
     rectangles.sort((a, b) => b.h - a.h || b.w - a.w);
     const result = packRects(rectangles, paperW, paperH, margin, gap);
@@ -321,6 +423,7 @@
       const item = state.photoItems.find(entry => entry.id === placement.itemId);
       sheet.append(makePhotoSlot(item, placement, cutStyle));
     });
+    addSheetCutGuides(sheet, result.placed, gap, cutStyle, paperW, paperH);
     sheet.classList.remove('empty-sheet');
     $('#photoLayoutInfo').textContent = `${result.placed.length} foto tersusun${result.overflow ? ` · ${result.overflow} tidak muat` : ''}`;
   }
@@ -449,6 +552,14 @@
       if (!item) return;
       if (actionButton.dataset.action === 'delete-photo') state.photoItems = state.photoItems.filter(entry => entry.id !== item.id);
       if (actionButton.dataset.action === 'reset-photo') Object.assign(item, { src: item.originalSrc, zoom: 1, offsetX: 0, offsetY: 0, rotate: 0 });
+      if (actionButton.dataset.action === 'reset-position') Object.assign(item, { zoom: 1, offsetX: 0, offsetY: 0, rotate: 0 });
+      if (actionButton.dataset.action === 'toggle-adjustments') item.editorOpen = !item.editorOpen;
+      if (actionButton.dataset.action === 'toggle-orientation') item.orientation = item.orientation === 'landscape' ? 'portrait' : 'landscape';
+      if (actionButton.dataset.action === 'duplicate-photo') {
+        const index = state.photoItems.findIndex(entry => entry.id === item.id);
+        const copy = { ...item, id: uid(), name: `${item.name} — salinan`, editorOpen: false };
+        state.photoItems.splice(index + 1, 0, copy);
+      }
       if (actionButton.dataset.action === 'remove-bg') return openBackgroundEditor(item.id);
       renderPhotoItems();
       renderPhotoSheet();
@@ -718,7 +829,7 @@
 
   function makeKtpSlot(src, placement, cutStyle, rotate = 0, opacity = 1) {
     const slot = document.createElement('div');
-    slot.className = `print-item ${cutStyle !== 'none' ? `cut-${cutStyle}` : ''}`;
+    slot.className = 'print-item';
     slot.style.left = `${placement.x}mm`;
     slot.style.top = `${placement.y}mm`;
     slot.style.width = `${placement.w}mm`;
@@ -736,7 +847,6 @@
       frame.innerHTML = '<div class="empty-message">Gambar belum tersedia</div>';
     }
     slot.append(frame);
-    slot.insertAdjacentHTML('beforeend', createCutGuides(cutStyle));
     return slot;
   }
 
@@ -784,6 +894,7 @@
       }
       const result = packRects(rectangles, paperW, paperH, margin, gap);
       result.placed.forEach(placement => frontSheet.append(makeKtpSlot(state.ktp[placement.side], placement, cutStyle)));
+      addSheetCutGuides(frontSheet, result.placed, gap, cutStyle, paperW, paperH);
       $('#ktpLayoutInfo').textContent = `${result.placed.length} gambar tersusun${result.overflow ? ` · ${result.overflow} tidak muat` : ''}`;
       return;
     }
@@ -795,17 +906,21 @@
     const offsetY = Number($('#ktpOffsetY').value) || 0;
     const rotateBack = $('#ktpRotateBack').checked ? 180 : 0;
 
+    const backPlacements = [];
     result.placed.forEach(placement => {
       const backPlacement = {
         ...placement,
         x: flipMode === 'horizontal' ? paperW - placement.x - placement.w + offsetX : placement.x + offsetX,
         y: flipMode === 'vertical' ? paperH - placement.y - placement.h + offsetY : placement.y + offsetY
       };
+      backPlacements.push(backPlacement);
       frontSheet.append(makeKtpSlot(state.ktp.front, placement, cutStyle));
       backSheet.append(makeKtpSlot(state.ktp.back, backPlacement, cutStyle, rotateBack));
       overlaySheet.append(makeKtpSlot(state.ktp.front, placement, 'none', 0, 0.42));
       overlaySheet.append(makeKtpSlot(state.ktp.back, backPlacement, 'none', rotateBack, 0.42));
     });
+    addSheetCutGuides(frontSheet, result.placed, gap, cutStyle, paperW, paperH);
+    addSheetCutGuides(backSheet, backPlacements, gap, cutStyle, paperW, paperH);
     $('#ktpLayoutInfo').textContent = `${result.placed.length} KTP dua sisi${result.overflow ? ` · ${result.overflow} tidak muat` : ''}`;
   }
 
