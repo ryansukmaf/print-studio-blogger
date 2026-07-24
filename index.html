@@ -98,12 +98,18 @@
                 <input id="photoGap" type="number" min="0" max="20" step="0.5" value="2" />
               </label>
             </div>
-            <label class="check-row"><input id="photoCutGuides" type="checkbox" checked /> Garis potong</label>
+            <label>Tanda potong
+                <select id="photoCutGuides">
+                  <option value="corners" selected>Garis bantu sudut</option>
+                  <option value="dots">Titik sudut</option>
+                  <option value="none">Tanpa tanda</option>
+                </select>
+              </label>
           </div>
 
           <div class="sticky-actions">
             <button id="photoFitBtn" class="btn btn-secondary">Susun Ulang</button>
-            <button id="photoPrintBtn" class="btn btn-primary">Cetak Pasfoto</button>
+            <button id="photoPrintBtn" class="btn btn-primary">Cetak / Simpan PDF</button>
           </div>
         </aside>
 
@@ -211,7 +217,13 @@
                 <input id="ktpGap" type="number" min="0" max="30" step="0.5" value="8" />
               </label>
             </div>
-            <label class="check-row"><input id="ktpCutGuides" type="checkbox" checked /> Garis potong</label>
+            <label>Tanda potong
+                <select id="ktpCutGuides">
+                  <option value="corners" selected>Garis bantu sudut</option>
+                  <option value="dots">Titik sudut</option>
+                  <option value="none">Tanpa tanda</option>
+                </select>
+              </label>
           </div>
 
           <div id="calibrationPanel" class="panel-section">
@@ -228,9 +240,9 @@
           </div>
 
           <div class="sticky-actions ktp-actions">
-            <button id="ktpPrintSingleBtn" class="btn btn-primary">Cetak Lembar</button>
-            <button id="ktpPrintFrontBtn" class="btn btn-primary hidden">Cetak Sisi Depan</button>
-            <button id="ktpPrintBackBtn" class="btn btn-secondary hidden">Cetak Sisi Belakang</button>
+            <button id="ktpPrintSingleBtn" class="btn btn-primary">Cetak / Simpan PDF</button>
+            <button id="ktpPrintFrontBtn" class="btn btn-primary hidden">Cetak / PDF Depan</button>
+            <button id="ktpPrintBackBtn" class="btn btn-secondary hidden">Cetak / PDF Belakang</button>
           </div>
         </aside>
 
@@ -255,6 +267,8 @@
     </main>
   </div>
 
+  <div id="printRoot" aria-hidden="true"></div>
+
   <div id="cropModal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cropModalTitle">
     <div class="modal-card crop-modal-card">
       <div class="modal-head">
@@ -266,7 +280,7 @@
         <button id="resetCropPoints" class="btn btn-light">Reset Titik</button>
         <button id="applyPerspectiveBtn" class="btn btn-primary">Terapkan Koreksi Perspektif</button>
       </div>
-      <div id="opencvStatus" class="status-text">OpenCV akan dimuat saat diperlukan.</div>
+      <div id="perspectiveStatus" class="status-text">Koreksi cepat diproses langsung di perangkat tanpa memuat OpenCV.</div>
     </div>
   </div>
 

@@ -28,8 +28,7 @@
       crop: null,
       offsetX: Number(localStorage.getItem('ps_ktp_offset_x') || 0),
       offsetY: Number(localStorage.getItem('ps_ktp_offset_y') || 0)
-    },
-    opencvPromise: null
+    }
   };
 
   function readFileAsDataURL(file) {
@@ -55,12 +54,28 @@
     return orientation === 'landscape' ? [base[1], base[0]] : [...base];
   }
 
-  function setSheetSize(sheet, widthMm, heightMm, previewScale = 0.72) {
+  function responsivePreviewScale(widthMm, preferredScale = 0.72) {
+    if (window.innerWidth > 900) return preferredScale;
+    const cssPxPerMm = 96 / 25.4;
+    const availableWidth = Math.max(260, window.innerWidth - 28);
+    return clamp(availableWidth / (widthMm * cssPxPerMm), 0.28, 0.58);
+  }
+
+  function setSheetSize(sheet, widthMm, heightMm, preferredScale = 0.72) {
+    const previewScale = responsivePreviewScale(widthMm, preferredScale);
     sheet.style.width = `${widthMm}mm`;
     sheet.style.height = `${heightMm}mm`;
-    sheet.style.transform = `scale(${previewScale})`;
     sheet.dataset.widthMm = String(widthMm);
     sheet.dataset.heightMm = String(heightMm);
+    sheet.dataset.previewScale = String(previewScale);
+
+    if (window.CSS?.supports?.('zoom', '1')) {
+      sheet.style.zoom = String(previewScale);
+      sheet.style.transform = 'none';
+    } else {
+      sheet.style.zoom = '1';
+      sheet.style.transform = `scale(${previewScale})`;
+    }
   }
 
   function routeTo(route) {
@@ -82,8 +97,14 @@
     routeTo(['photo', 'ktp'].includes(initial) ? initial : 'home');
   }
 
-  function createCutCorners() {
-    return '<i class="cut-corner tl"></i><i class="cut-corner tr"></i><i class="cut-corner bl"></i><i class="cut-corner br"></i>';
+  function createCutGuides(style) {
+    if (style === 'corners') {
+      return '<i class="cut-corner tl"></i><i class="cut-corner tr"></i><i class="cut-corner bl"></i><i class="cut-corner br"></i>';
+    }
+    if (style === 'dots') {
+      return '<i class="cut-dot tl"></i><i class="cut-dot tr"></i><i class="cut-dot bl"></i><i class="cut-dot br"></i>';
+    }
+    return '';
   }
 
   function packRects(rectangles, paperW, paperH, margin, gap) {
@@ -114,19 +135,46 @@
     $('#dynamicPrintStyle').textContent = `@media print { @page { size: ${widthMm}mm ${heightMm}mm; margin: 0; } }`;
   }
 
-  function printTarget(className, sheet) {
+  function waitForImages(root) {
+    const images = $$('img', root);
+    return Promise.all(images.map(image => {
+      if (image.complete && image.naturalWidth > 0) return Promise.resolve();
+      return new Promise(resolve => {
+        image.addEventListener('load', resolve, { once: true });
+        image.addEventListener('error', resolve, { once: true });
+      });
+    }));
+  }
+
+  async function printTarget(className, sheet) {
     if (!sheet || sheet.classList.contains('empty-sheet')) return;
     const width = Number(sheet.dataset.widthMm || 210);
     const height = Number(sheet.dataset.heightMm || 297);
     updatePrintPageStyle(width, height);
-    document.body.classList.add(className);
+
+    const printRoot = $('#printRoot');
+    printRoot.innerHTML = '';
+    const clone = sheet.cloneNode(true);
+    clone.classList.remove('hidden', 'empty-sheet');
+    clone.removeAttribute('id');
+    clone.style.display = 'block';
+    clone.style.transform = 'none';
+    clone.style.zoom = '1';
+    clone.style.margin = '0';
+    clone.style.boxShadow = 'none';
+    printRoot.append(clone);
+
+    document.body.classList.add('printing', className);
     const cleanup = () => {
-      document.body.classList.remove(className);
+      document.body.classList.remove('printing', className);
       window.removeEventListener('afterprint', cleanup);
     };
     window.addEventListener('afterprint', cleanup);
+
+    await waitForImages(clone);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     window.print();
-    setTimeout(cleanup, 1500);
+    setTimeout(() => document.body.classList.remove('printing', className), 60000);
   }
 
   // --------------------------- PASFOTO ---------------------------
@@ -140,6 +188,7 @@
         name: file.name,
         originalSrc: src,
         src,
+        preset: '30x40',
         width: 30,
         height: 40,
         qty: 4,
@@ -154,6 +203,7 @@
   }
 
   function photoPresetValue(item) {
+    if (['20x30', '30x40', '40x60', '35x45', 'custom'].includes(item.preset)) return item.preset;
     const key = `${item.width}x${item.height}`;
     return ['20x30', '30x40', '40x60', '35x45'].includes(key) ? key : 'custom';
   }
@@ -164,27 +214,35 @@
       container.innerHTML = '';
       return;
     }
-    container.innerHTML = state.photoItems.map(item => `
+    container.innerHTML = state.photoItems.map(item => {
+      const preset = photoPresetValue(item);
+      const isCustom = preset === 'custom';
+      const summary = isCustom ? `${item.width} × ${item.height} mm · ${item.qty} lembar` : `${item.qty} lembar`;
+      return `
       <article class="photo-item" data-id="${item.id}">
         <div class="photo-item-head">
           <img class="photo-thumb" src="${item.src}" alt="${escapeHtml(item.name)}" />
-          <div class="photo-item-title"><strong>${escapeHtml(item.name)}</strong><small>${item.width} × ${item.height} mm · ${item.qty} lembar</small></div>
+          <div class="photo-item-title"><strong>${escapeHtml(item.name)}</strong><small>${summary}</small></div>
           <button class="icon-btn" data-action="delete-photo" title="Hapus">×</button>
         </div>
         <div class="photo-item-body">
           <div class="form-grid two">
             <label>Ukuran
               <select data-field="preset">
-                <option value="20x30" ${photoPresetValue(item) === '20x30' ? 'selected' : ''}>2 × 3 cm</option>
-                <option value="30x40" ${photoPresetValue(item) === '30x40' ? 'selected' : ''}>3 × 4 cm</option>
-                <option value="40x60" ${photoPresetValue(item) === '40x60' ? 'selected' : ''}>4 × 6 cm</option>
-                <option value="35x45" ${photoPresetValue(item) === '35x45' ? 'selected' : ''}>35 × 45 mm</option>
-                <option value="custom" ${photoPresetValue(item) === 'custom' ? 'selected' : ''}>Khusus</option>
+                <option value="20x30" ${preset === '20x30' ? 'selected' : ''}>2 × 3 cm</option>
+                <option value="30x40" ${preset === '30x40' ? 'selected' : ''}>3 × 4 cm</option>
+                <option value="40x60" ${preset === '40x60' ? 'selected' : ''}>4 × 6 cm</option>
+                <option value="35x45" ${preset === '35x45' ? 'selected' : ''}>35 × 45 mm</option>
+                <option value="custom" ${isCustom ? 'selected' : ''}>Khusus</option>
               </select>
             </label>
             <label>Jumlah<input data-field="qty" type="number" min="1" max="100" value="${item.qty}" /></label>
+          </div>
+          <div class="form-grid two custom-size-grid ${isCustom ? '' : 'hidden'}">
             <label>Lebar (mm)<input data-field="width" type="number" min="10" max="200" step="0.5" value="${item.width}" /></label>
             <label>Tinggi (mm)<input data-field="height" type="number" min="10" max="250" step="0.5" value="${item.height}" /></label>
+          </div>
+          <div class="form-grid two">
             <label>Zoom<input data-field="zoom" type="range" min="1" max="2.5" step="0.02" value="${item.zoom}" /></label>
             <label>Rotasi<input data-field="rotate" type="range" min="-180" max="180" step="1" value="${item.rotate}" /></label>
             <label>Geser X<input data-field="offsetX" type="range" min="-50" max="50" step="1" value="${item.offsetX}" /></label>
@@ -195,8 +253,8 @@
             <button class="btn btn-secondary btn-small" data-action="remove-bg">Hapus Background</button>
           </div>
         </div>
-      </article>
-    `).join('');
+      </article>`;
+    }).join('');
   }
 
   function updatePhotoItemFromControl(control) {
@@ -204,10 +262,13 @@
     const item = state.photoItems.find(entry => entry.id === article?.dataset.id);
     if (!item) return;
     const field = control.dataset.field;
-    if (field === 'preset' && control.value !== 'custom') {
-      const [w, h] = control.value.split('x').map(Number);
-      item.width = w;
-      item.height = h;
+    if (field === 'preset') {
+      item.preset = control.value;
+      if (control.value !== 'custom') {
+        const [w, h] = control.value.split('x').map(Number);
+        item.width = w;
+        item.height = h;
+      }
       renderPhotoItems();
     } else if (field) {
       item[field] = Number(control.value);
@@ -215,19 +276,22 @@
     renderPhotoSheet();
   }
 
-  function makePhotoSlot(item, placement, cutGuides) {
+  function makePhotoSlot(item, placement, cutStyle) {
     const slot = document.createElement('div');
-    slot.className = `print-item ${cutGuides ? 'cut-guides' : ''}`;
+    slot.className = `print-item ${cutStyle !== 'none' ? `cut-${cutStyle}` : ''}`;
     slot.style.left = `${placement.x}mm`;
     slot.style.top = `${placement.y}mm`;
     slot.style.width = `${placement.w}mm`;
     slot.style.height = `${placement.h}mm`;
+    const frame = document.createElement('div');
+    frame.className = 'image-frame';
     const img = document.createElement('img');
     img.src = item.src;
     img.alt = '';
     img.style.transform = `translate(${item.offsetX}%, ${item.offsetY}%) scale(${item.zoom}) rotate(${item.rotate}deg)`;
-    slot.append(img);
-    if (cutGuides) slot.insertAdjacentHTML('beforeend', createCutCorners());
+    frame.append(img);
+    slot.append(frame);
+    slot.insertAdjacentHTML('beforeend', createCutGuides(cutStyle));
     return slot;
   }
 
@@ -236,7 +300,7 @@
     const [paperW, paperH] = getPaper($('#photoPaper').value, $('#photoOrientation').value);
     const margin = clamp(Number($('#photoMargin').value) || 0, 0, 50);
     const gap = clamp(Number($('#photoGap').value) || 0, 0, 30);
-    const cutGuides = $('#photoCutGuides').checked;
+    const cutStyle = $('#photoCutGuides').value;
     setSheetSize(sheet, paperW, paperH, state.photoZoom);
     sheet.innerHTML = '';
 
@@ -255,7 +319,7 @@
     const result = packRects(rectangles, paperW, paperH, margin, gap);
     result.placed.forEach(placement => {
       const item = state.photoItems.find(entry => entry.id === placement.itemId);
-      sheet.append(makePhotoSlot(item, placement, cutGuides));
+      sheet.append(makePhotoSlot(item, placement, cutStyle));
     });
     sheet.classList.remove('empty-sheet');
     $('#photoLayoutInfo').textContent = `${result.placed.length} foto tersusun${result.overflow ? ` · ${result.overflow} tidak muat` : ''}`;
@@ -454,6 +518,7 @@
     };
     drawCropCanvas();
     $('#cropModalTitle').textContent = `Rapikan KTP — Sisi ${side === 'front' ? 'Depan' : 'Belakang'}`;
+    $('#perspectiveStatus').textContent = 'Koreksi cepat diproses langsung di perangkat tanpa memuat OpenCV.';
     $('#cropModal').classList.remove('hidden');
   }
 
@@ -516,77 +581,113 @@
     drawCropCanvas();
   }
 
-  function ensureOpenCV() {
-    if (window.cv && window.cv.Mat) return Promise.resolve(window.cv);
-    if (state.opencvPromise) return state.opencvPromise;
-    $('#opencvStatus').textContent = 'Memuat OpenCV untuk koreksi perspektif…';
-    state.opencvPromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://docs.opencv.org/4.x/opencv.js';
-      script.async = true;
-      script.onload = async () => {
-        try {
-          let cvObject = window.cv;
-          if (cvObject && typeof cvObject.then === 'function') cvObject = await cvObject;
-          const started = Date.now();
-          const timer = setInterval(() => {
-            cvObject = window.cv || cvObject;
-            if (cvObject?.Mat) {
-              clearInterval(timer);
-              window.cv = cvObject;
-              $('#opencvStatus').textContent = 'OpenCV siap.';
-              resolve(cvObject);
-            } else if (Date.now() - started > 20000) {
-              clearInterval(timer);
-              reject(new Error('OpenCV terlalu lama dimuat.'));
-            }
-          }, 120);
-        } catch (error) { reject(error); }
-      };
-      script.onerror = () => reject(new Error('OpenCV gagal dimuat. Periksa koneksi internet.'));
-      document.head.append(script);
+  function lerpPoint(a, b, t) {
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  }
+
+  function drawImageTriangle(ctx, image, source, destination) {
+    const [s0, s1, s2] = source;
+    const [d0, d1, d2] = destination;
+    const determinant = s0.x * (s1.y - s2.y) + s1.x * (s2.y - s0.y) + s2.x * (s0.y - s1.y);
+    if (Math.abs(determinant) < 0.00001) return;
+
+    const a = (d0.x * (s1.y - s2.y) + d1.x * (s2.y - s0.y) + d2.x * (s0.y - s1.y)) / determinant;
+    const c = (d0.x * (s2.x - s1.x) + d1.x * (s0.x - s2.x) + d2.x * (s1.x - s0.x)) / determinant;
+    const e = (d0.x * (s1.x * s2.y - s2.x * s1.y) + d1.x * (s2.x * s0.y - s0.x * s2.y) + d2.x * (s0.x * s1.y - s1.x * s0.y)) / determinant;
+    const b = (d0.y * (s1.y - s2.y) + d1.y * (s2.y - s0.y) + d2.y * (s0.y - s1.y)) / determinant;
+    const d = (d0.y * (s2.x - s1.x) + d1.y * (s0.x - s2.x) + d2.y * (s1.x - s0.x)) / determinant;
+    const f = (d0.y * (s1.x * s2.y - s2.x * s1.y) + d1.y * (s2.x * s0.y - s0.x * s2.y) + d2.y * (s0.x * s1.y - s1.x * s0.y)) / determinant;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(d0.x, d0.y);
+    ctx.lineTo(d1.x, d1.y);
+    ctx.lineTo(d2.x, d2.y);
+    ctx.closePath();
+    ctx.clip();
+    ctx.setTransform(a, b, c, d, e, f);
+    ctx.drawImage(image, 0, 0);
+    ctx.restore();
+  }
+
+  function canvasToDataURL(canvas, type = 'image/jpeg', quality = 0.94) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob(blob => {
+        if (!blob) return reject(new Error('Gagal membuat hasil gambar.'));
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Gagal membaca hasil gambar.'));
+        reader.readAsDataURL(blob);
+      }, type, quality);
     });
-    return state.opencvPromise;
   }
 
   async function applyPerspectiveCorrection() {
     const crop = state.ktp.crop;
     if (!crop) return;
     const button = $('#applyPerspectiveBtn');
+    const status = $('#perspectiveStatus');
     button.disabled = true;
     button.textContent = 'Memproses…';
+    status.textContent = 'Menyiapkan koreksi cepat…';
+
     try {
-      const cv = await ensureOpenCV();
+      await new Promise(resolve => requestAnimationFrame(resolve));
       const previewCanvas = $('#cropCanvas');
-      const sourceCanvas = document.createElement('canvas');
-      sourceCanvas.width = crop.img.naturalWidth;
-      sourceCanvas.height = crop.img.naturalHeight;
-      sourceCanvas.getContext('2d').drawImage(crop.img, 0, 0);
       const scaleX = crop.img.naturalWidth / previewCanvas.width;
       const scaleY = crop.img.naturalHeight / previewCanvas.height;
       const points = crop.points.map(point => ({ x: point.x * scaleX, y: point.y * scaleY }));
-
       const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
       const estimatedW = Math.max(distance(points[0], points[1]), distance(points[3], points[2]));
-      const outW = Math.round(clamp(estimatedW, 900, 1800));
+      const estimatedH = Math.max(distance(points[0], points[3]), distance(points[1], points[2]));
+      if (estimatedW < 40 || estimatedH < 25) throw new Error('Area KTP terlalu kecil. Atur kembali empat titik sudut.');
+
+      const outW = Math.round(clamp(estimatedW, 900, 1200));
       const outH = Math.round(outW * 53.98 / 85.6);
       const outputCanvas = document.createElement('canvas');
       outputCanvas.width = outW;
       outputCanvas.height = outH;
+      const ctx = outputCanvas.getContext('2d', { alpha: false });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, outW, outH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
-      const srcMat = cv.imread(sourceCanvas);
-      const dstMat = new cv.Mat();
-      const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, points.flatMap(point => [point.x, point.y]));
-      const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, outW - 1, 0, outW - 1, outH - 1, 0, outH - 1]);
-      const transform = cv.getPerspectiveTransform(srcTri, dstTri);
-      cv.warpPerspective(srcMat, dstMat, transform, new cv.Size(outW, outH), cv.INTER_LINEAR, cv.BORDER_REPLICATE, new cv.Scalar());
-      cv.imshow(outputCanvas, dstMat);
-      state.ktp[crop.side] = outputCanvas.toDataURL('image/jpeg', 0.94);
-      [srcMat, dstMat, srcTri, dstTri, transform].forEach(mat => mat.delete());
+      const slices = window.innerWidth <= 900 ? 32 : 48;
+      for (let index = 0; index < slices; index += 1) {
+        const t0 = index / slices;
+        const t1 = (index + 1) / slices;
+        const sourceTopLeft = lerpPoint(points[0], points[1], t0);
+        const sourceTopRight = lerpPoint(points[0], points[1], t1);
+        const sourceBottomLeft = lerpPoint(points[3], points[2], t0);
+        const sourceBottomRight = lerpPoint(points[3], points[2], t1);
+        const x0 = t0 * outW;
+        const x1 = t1 * outW;
+        const destinationTopLeft = { x: x0, y: 0 };
+        const destinationTopRight = { x: x1, y: 0 };
+        const destinationBottomLeft = { x: x0, y: outH };
+        const destinationBottomRight = { x: x1, y: outH };
+
+        drawImageTriangle(ctx, crop.img,
+          [sourceTopLeft, sourceTopRight, sourceBottomRight],
+          [destinationTopLeft, destinationTopRight, destinationBottomRight]);
+        drawImageTriangle(ctx, crop.img,
+          [sourceTopLeft, sourceBottomRight, sourceBottomLeft],
+          [destinationTopLeft, destinationBottomRight, destinationBottomLeft]);
+
+        if (index > 0 && index % 12 === 0) {
+          status.textContent = `Memproses ${Math.round((index / slices) * 100)}%…`;
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+      }
+
+      status.textContent = 'Menyimpan hasil…';
+      state.ktp[crop.side] = await canvasToDataURL(outputCanvas);
       updateKtpThumb(crop.side);
       $('#cropModal').classList.add('hidden');
+      status.textContent = 'Koreksi selesai.';
     } catch (error) {
-      $('#opencvStatus').textContent = `${error.message} Menggunakan crop kotak sebagai cadangan.`;
+      status.textContent = `${error.message} Menggunakan potongan persegi sebagai cadangan.`;
       applyBoundingBoxCrop();
     } finally {
       button.disabled = false;
@@ -615,24 +716,27 @@
     $('#cropModal').classList.add('hidden');
   }
 
-  function makeKtpSlot(src, placement, cutGuides, rotate = 0, opacity = 1) {
+  function makeKtpSlot(src, placement, cutStyle, rotate = 0, opacity = 1) {
     const slot = document.createElement('div');
-    slot.className = `print-item ${cutGuides ? 'cut-guides' : ''}`;
+    slot.className = `print-item ${cutStyle !== 'none' ? `cut-${cutStyle}` : ''}`;
     slot.style.left = `${placement.x}mm`;
     slot.style.top = `${placement.y}mm`;
     slot.style.width = `${placement.w}mm`;
     slot.style.height = `${placement.h}mm`;
     slot.style.opacity = String(opacity);
+    const frame = document.createElement('div');
+    frame.className = 'image-frame';
     if (src) {
       const img = document.createElement('img');
       img.src = src;
       img.alt = '';
       img.style.transform = `rotate(${rotate}deg)`;
-      slot.append(img);
+      frame.append(img);
     } else {
-      slot.innerHTML = '<div class="empty-message">Gambar belum tersedia</div>';
+      frame.innerHTML = '<div class="empty-message">Gambar belum tersedia</div>';
     }
-    if (cutGuides) slot.insertAdjacentHTML('beforeend', createCutCorners());
+    slot.append(frame);
+    slot.insertAdjacentHTML('beforeend', createCutGuides(cutStyle));
     return slot;
   }
 
@@ -654,7 +758,7 @@
     const cardH = 53.98 * scale;
     const margin = clamp(Number($('#ktpMargin').value) || 0, 0, 50);
     const gap = clamp(Number($('#ktpGap').value) || 0, 0, 40);
-    const cutGuides = $('#ktpCutGuides').checked;
+    const cutStyle = $('#ktpCutGuides').value;
     clearAndSizeKtpSheets(paperW, paperH);
 
     const frontSheet = $('#ktpFrontSheet');
@@ -679,7 +783,7 @@
         } else rectangles.push({ w: cardW, h: cardH, side: content });
       }
       const result = packRects(rectangles, paperW, paperH, margin, gap);
-      result.placed.forEach(placement => frontSheet.append(makeKtpSlot(state.ktp[placement.side], placement, cutGuides)));
+      result.placed.forEach(placement => frontSheet.append(makeKtpSlot(state.ktp[placement.side], placement, cutStyle)));
       $('#ktpLayoutInfo').textContent = `${result.placed.length} gambar tersusun${result.overflow ? ` · ${result.overflow} tidak muat` : ''}`;
       return;
     }
@@ -697,10 +801,10 @@
         x: flipMode === 'horizontal' ? paperW - placement.x - placement.w + offsetX : placement.x + offsetX,
         y: flipMode === 'vertical' ? paperH - placement.y - placement.h + offsetY : placement.y + offsetY
       };
-      frontSheet.append(makeKtpSlot(state.ktp.front, placement, cutGuides));
-      backSheet.append(makeKtpSlot(state.ktp.back, backPlacement, cutGuides, rotateBack));
-      overlaySheet.append(makeKtpSlot(state.ktp.front, placement, false, 0, 0.42));
-      overlaySheet.append(makeKtpSlot(state.ktp.back, backPlacement, false, rotateBack, 0.42));
+      frontSheet.append(makeKtpSlot(state.ktp.front, placement, cutStyle));
+      backSheet.append(makeKtpSlot(state.ktp.back, backPlacement, cutStyle, rotateBack));
+      overlaySheet.append(makeKtpSlot(state.ktp.front, placement, 'none', 0, 0.42));
+      overlaySheet.append(makeKtpSlot(state.ktp.back, backPlacement, 'none', rotateBack, 0.42));
     });
     $('#ktpLayoutInfo').textContent = `${result.placed.length} KTP dua sisi${result.overflow ? ` · ${result.overflow} tidak muat` : ''}`;
   }
@@ -760,9 +864,9 @@
       $(`#${id}`).addEventListener('change', renderKtpSheets);
     });
     $('#ktpPrintSingleBtn').addEventListener('click', () => printTarget('print-ktp-single', $('#ktpFrontSheet')));
-    $('#ktpPrintFrontBtn').addEventListener('click', () => {
-      printTarget('print-ktp-front', $('#ktpFrontSheet'));
-      setTimeout(showPrintHelp, 400);
+    $('#ktpPrintFrontBtn').addEventListener('click', async () => {
+      await printTarget('print-ktp-front', $('#ktpFrontSheet'));
+      setTimeout(showPrintHelp, 120);
     });
     $('#ktpPrintBackBtn').addEventListener('click', () => printTarget('print-ktp-back', $('#ktpBackSheet')));
     $('#continueBackPrint').addEventListener('click', () => {
@@ -828,6 +932,14 @@
     $('#photoPreviewZoomLabel').textContent = `${Math.round(state.photoZoom * 100)}%`;
     renderPhotoSheet();
     renderKtpSheets();
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (state.route === 'photo') renderPhotoSheet();
+        if (state.route === 'ktp') renderKtpSheets();
+      }, 120);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', init);
