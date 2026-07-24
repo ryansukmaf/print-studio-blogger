@@ -1,0 +1,6 @@
+Print Studio FC application code: prepared for the user as a custom static web application.
+
+Third-party runtime dependency:
+- OpenCV.js is loaded at runtime from https://docs.opencv.org/4.x/opencv.js
+- OpenCV is distributed under the Apache License 2.0.
+- See https://opencv.org/license/ for current license information.

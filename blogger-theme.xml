@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:css='false'
+      b:defaultwidgetversion='2'
+      b:layoutsVersion='3'
+      b:responsive='true'
+      expr:dir='data:blog.languageDirection'
+      expr:lang='data:blog.locale'
+      xmlns='http://www.w3.org/1999/xhtml'
+      xmlns:b='http://www.google.com/2005/gml/b'
+      xmlns:data='http://www.google.com/2005/gml/data'
+      xmlns:expr='http://www.google.com/2005/gml/expr'>
+<head>
+  <b:include data='blog' name='all-head-content'/>
+  <title><data:blog.pageTitle/></title>
+  <meta content='width=device-width, initial-scale=1, maximum-scale=1' name='viewport'/>
+  <b:skin><![CDATA[
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #f4f7fb;
+    }
+    #printStudioFrame {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      border: 0;
+      background: #f4f7fb;
+    }
+    #bloggerFallback {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background: #f4f7fb;
+      color: #172033;
+    }
+  ]]></b:skin>
+</head>
+<body>
+  <!-- GANTI URL DI BAWAH INI DENGAN URL GITHUB PAGES ANDA -->
+  <iframe
+    allow='camera; fullscreen'
+    id='printStudioFrame'
+    loading='eager'
+    referrerpolicy='strict-origin-when-cross-origin'
+    src='https://USERNAME.github.io/print-studio-blogger/'
+    title='Print Studio FC'>
+  </iframe>
+
+  <noscript>
+    <div id='bloggerFallback'>Aktifkan JavaScript untuk menggunakan Print Studio FC.</div>
+  </noscript>
+
+  <!-- Blogger mensyaratkan minimal satu section pada tema layout. -->
+  <b:section id='hiddenSection' maxwidgets='1' showaddelement='false' style='display:none'/>
+</body>
+</html>

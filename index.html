@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="Aplikasi layout cetak pasfoto dan KTP dua sisi manual untuk usaha fotokopi." />
+  <title>Print Studio FC</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar no-print">
+      <button class="brand" data-route="home" aria-label="Kembali ke beranda">
+        <span class="brand-mark">PS</span>
+        <span><strong>Print Studio FC</strong><small>Pasfoto & KTP</small></span>
+      </button>
+      <div class="top-actions">
+        <span class="privacy-badge">Diproses lokal di perangkat</span>
+        <button id="resetCustomerBtn" class="btn btn-danger btn-small">Hapus Data Pelanggan</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="view-home" class="view active no-print">
+        <div class="hero">
+          <div>
+            <span class="eyebrow">Aplikasi usaha fotokopi</span>
+            <h1>Cetak lebih cepat, rapi, dan hemat kertas.</h1>
+            <p>Pilih modul sesuai pekerjaan. Foto dan KTP tidak dikirim ke server.</p>
+          </div>
+          <div class="hero-note">
+            <strong>Pengaturan cetak yang dianjurkan</strong>
+            <span>Skala 100% · Margin tidak ada · Header/footer nonaktif</span>
+          </div>
+        </div>
+
+        <div class="module-grid">
+          <button class="module-card" data-route="photo">
+            <span class="module-icon">🖼️</span>
+            <span class="module-content">
+              <strong>Cetak Pasfoto</strong>
+              <small>Ukuran 2×3, 3×4, 4×6, ukuran khusus, ganti background, dan susun otomatis.</small>
+            </span>
+            <span class="module-arrow">→</span>
+          </button>
+          <button class="module-card" data-route="ktp">
+            <span class="module-icon">🪪</span>
+            <span class="module-content">
+              <strong>Cetak KTP</strong>
+              <small>Scan/foto depan-belakang, koreksi perspektif, satu sisi, dan dua sisi manual.</small>
+            </span>
+            <span class="module-arrow">→</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="view-photo" class="view workspace-view">
+        <aside class="sidebar no-print">
+          <div class="sidebar-head">
+            <button class="icon-btn" data-route="home" title="Kembali">←</button>
+            <div><strong>Cetak Pasfoto</strong><small>Susun otomatis dalam milimeter</small></div>
+          </div>
+
+          <div class="panel-section">
+            <label class="field-label">1. Tambahkan foto</label>
+            <label class="upload-box">
+              <input id="photoUpload" type="file" accept="image/*" multiple />
+              <span>＋ Pilih foto</span>
+              <small>Bisa memilih beberapa foto sekaligus</small>
+            </label>
+          </div>
+
+          <div id="photoItems" class="photo-items"></div>
+
+          <div class="panel-section">
+            <label class="field-label">2. Kertas dan layout</label>
+            <div class="form-grid two">
+              <label>Kertas
+                <select id="photoPaper">
+                  <option value="a4">A4 — 210×297 mm</option>
+                  <option value="f4">F4 — 210×330 mm</option>
+                  <option value="4r">4R — 102×152 mm</option>
+                  <option value="letter">Letter — 216×279 mm</option>
+                </select>
+              </label>
+              <label>Orientasi
+                <select id="photoOrientation">
+                  <option value="portrait">Potret</option>
+                  <option value="landscape">Lanskap</option>
+                </select>
+              </label>
+              <label>Margin (mm)
+                <input id="photoMargin" type="number" min="0" max="30" step="0.5" value="8" />
+              </label>
+              <label>Jarak (mm)
+                <input id="photoGap" type="number" min="0" max="20" step="0.5" value="2" />
+              </label>
+            </div>
+            <label class="check-row"><input id="photoCutGuides" type="checkbox" checked /> Garis potong</label>
+          </div>
+
+          <div class="sticky-actions">
+            <button id="photoFitBtn" class="btn btn-secondary">Susun Ulang</button>
+            <button id="photoPrintBtn" class="btn btn-primary">Cetak Pasfoto</button>
+          </div>
+        </aside>
+
+        <div class="preview-area">
+          <div class="preview-toolbar no-print">
+            <div><strong>Pratinjau Kertas</strong><small id="photoLayoutInfo">Belum ada foto</small></div>
+            <div class="zoom-controls"><button data-zoom="out">−</button><span id="photoPreviewZoomLabel">72%</span><button data-zoom="in">＋</button></div>
+          </div>
+          <div class="paper-stage">
+            <div id="photoPrintSheet" class="print-sheet paper-sheet empty-sheet">
+              <div class="empty-message">Tambahkan foto untuk mulai menyusun layout.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-ktp" class="view workspace-view">
+        <aside class="sidebar no-print">
+          <div class="sidebar-head">
+            <button class="icon-btn" data-route="home" title="Kembali">←</button>
+            <div><strong>Cetak KTP</strong><small>Satu sisi & dua sisi manual</small></div>
+          </div>
+
+          <div class="panel-section">
+            <label class="field-label">1. Masukkan gambar KTP</label>
+            <div class="ktp-upload-grid">
+              <label class="ktp-upload-card">
+                <input id="ktpFrontUpload" type="file" accept="image/*" capture="environment" />
+                <span class="ktp-side-label">Sisi Depan</span>
+                <img id="ktpFrontThumb" alt="Pratinjau sisi depan" />
+                <span class="upload-hint">Foto / scan sisi depan</span>
+              </label>
+              <label class="ktp-upload-card">
+                <input id="ktpBackUpload" type="file" accept="image/*" capture="environment" />
+                <span class="ktp-side-label">Sisi Belakang</span>
+                <img id="ktpBackThumb" alt="Pratinjau sisi belakang" />
+                <span class="upload-hint">Foto / scan sisi belakang</span>
+              </label>
+            </div>
+            <div class="button-row">
+              <button id="editKtpFrontBtn" class="btn btn-light btn-small" disabled>Rapikan Depan</button>
+              <button id="editKtpBackBtn" class="btn btn-light btn-small" disabled>Rapikan Belakang</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <label class="field-label">2. Mode cetak</label>
+            <div class="segmented" id="ktpModeSegment">
+              <button class="active" data-value="single">1 Sisi</button>
+              <button data-value="duplex">2 Sisi Manual</button>
+            </div>
+
+            <div id="singleSideOptions" class="subpanel">
+              <label>Isi lembar
+                <select id="ktpSingleContent">
+                  <option value="front">Hanya sisi depan</option>
+                  <option value="back">Hanya sisi belakang</option>
+                  <option value="pair">Depan + belakang pada lembar yang sama</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="duplexOptions" class="subpanel hidden">
+              <label>Cerminkan posisi halaman kedua
+                <select id="ktpFlipMode">
+                  <option value="horizontal">Kiri ↔ kanan (balik sisi panjang)</option>
+                  <option value="vertical">Atas ↔ bawah (balik sisi pendek)</option>
+                </select>
+              </label>
+              <label class="check-row"><input id="ktpRotateBack" type="checkbox" /> Putar gambar belakang 180°</label>
+              <div class="notice">Gambar KTP tidak dibalik seperti cermin. Program hanya mencerminkan <strong>posisi</strong> halaman belakang.</div>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <label class="field-label">3. Ukuran dan jumlah</label>
+            <div class="form-grid two">
+              <label>Jumlah salinan
+                <input id="ktpCopies" type="number" min="1" max="20" value="4" />
+              </label>
+              <label>Skala
+                <select id="ktpScale">
+                  <option value="1">100% — ukuran asli</option>
+                  <option value="1.05">105%</option>
+                  <option value="1.1">110%</option>
+                </select>
+              </label>
+              <label>Kertas
+                <select id="ktpPaper">
+                  <option value="a4">A4 — 210×297 mm</option>
+                  <option value="f4">F4 — 210×330 mm</option>
+                  <option value="letter">Letter — 216×279 mm</option>
+                </select>
+              </label>
+              <label>Orientasi
+                <select id="ktpOrientation">
+                  <option value="portrait">Potret</option>
+                  <option value="landscape">Lanskap</option>
+                </select>
+              </label>
+              <label>Margin (mm)
+                <input id="ktpMargin" type="number" min="0" max="30" step="0.5" value="12" />
+              </label>
+              <label>Jarak (mm)
+                <input id="ktpGap" type="number" min="0" max="30" step="0.5" value="8" />
+              </label>
+            </div>
+            <label class="check-row"><input id="ktpCutGuides" type="checkbox" checked /> Garis potong</label>
+          </div>
+
+          <div id="calibrationPanel" class="panel-section">
+            <label class="field-label">4. Koreksi halaman belakang</label>
+            <div class="form-grid two">
+              <label>Horizontal (mm)
+                <input id="ktpOffsetX" type="number" step="0.2" value="0" />
+              </label>
+              <label>Vertikal (mm)
+                <input id="ktpOffsetY" type="number" step="0.2" value="0" />
+              </label>
+            </div>
+            <small class="muted">Nilai tersimpan otomatis di perangkat ini.</small>
+          </div>
+
+          <div class="sticky-actions ktp-actions">
+            <button id="ktpPrintSingleBtn" class="btn btn-primary">Cetak Lembar</button>
+            <button id="ktpPrintFrontBtn" class="btn btn-primary hidden">Cetak Sisi Depan</button>
+            <button id="ktpPrintBackBtn" class="btn btn-secondary hidden">Cetak Sisi Belakang</button>
+          </div>
+        </aside>
+
+        <div class="preview-area">
+          <div class="preview-toolbar no-print">
+            <div><strong>Pratinjau KTP</strong><small id="ktpLayoutInfo">Masukkan gambar KTP</small></div>
+            <div id="ktpPreviewTabs" class="tabs hidden">
+              <button class="active" data-tab="front">Sisi Depan</button>
+              <button data-tab="back">Sisi Belakang</button>
+              <button data-tab="overlay">Simulasi Tumpuk</button>
+            </div>
+          </div>
+          <div class="paper-stage">
+            <div id="ktpFrontSheet" class="print-sheet paper-sheet empty-sheet">
+              <div class="empty-message">Masukkan foto atau hasil scan KTP.</div>
+            </div>
+            <div id="ktpBackSheet" class="print-sheet paper-sheet hidden"></div>
+            <div id="ktpOverlaySheet" class="print-sheet paper-sheet hidden"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="cropModal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cropModalTitle">
+    <div class="modal-card crop-modal-card">
+      <div class="modal-head">
+        <div><strong id="cropModalTitle">Rapikan KTP</strong><small>Geser empat titik ke sudut kartu</small></div>
+        <button id="closeCropModal" class="icon-btn">×</button>
+      </div>
+      <div class="crop-canvas-wrap"><canvas id="cropCanvas"></canvas></div>
+      <div class="modal-actions">
+        <button id="resetCropPoints" class="btn btn-light">Reset Titik</button>
+        <button id="applyPerspectiveBtn" class="btn btn-primary">Terapkan Koreksi Perspektif</button>
+      </div>
+      <div id="opencvStatus" class="status-text">OpenCV akan dimuat saat diperlukan.</div>
+    </div>
+  </div>
+
+  <div id="bgModal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="bgModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div><strong id="bgModalTitle">Hapus Background</strong><small>Cocok untuk latar yang relatif rata</small></div>
+        <button id="closeBgModal" class="icon-btn">×</button>
+      </div>
+      <div class="bg-editor-grid">
+        <div class="bg-preview"><canvas id="bgCanvas"></canvas></div>
+        <div class="bg-controls">
+          <label>Sensitivitas
+            <input id="bgSensitivity" type="range" min="20" max="140" value="68" />
+          </label>
+          <label>Warna pengganti
+            <input id="bgReplacement" type="color" value="#d71920" />
+          </label>
+          <label class="check-row"><input id="bgTransparent" type="checkbox" /> Transparan</label>
+          <button id="previewBgRemovalBtn" class="btn btn-secondary">Pratinjau</button>
+          <button id="applyBgRemovalBtn" class="btn btn-primary">Terapkan</button>
+          <small class="muted">Pemrosesan dilakukan lokal. Hasil terbaik diperoleh dari foto dengan latar polos dan cahaya merata.</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="printHelpModal" class="modal hidden no-print" role="dialog" aria-modal="true">
+    <div class="modal-card compact-modal">
+      <div class="modal-head"><strong>Masukkan kembali kertas</strong><button id="closePrintHelp" class="icon-btn">×</button></div>
+      <div id="printHelpText" class="instruction-box"></div>
+      <button id="continueBackPrint" class="btn btn-primary full">Lanjut Cetak Sisi Belakang</button>
+    </div>
+  </div>
+
+  <style id="dynamicPrintStyle"></style>
+</body>
+</html>
