@@ -111,3 +111,29 @@ body{overflow:hidden}
   #printRoot .sheet-cut-dot{display:block!important;background:transparent!important;border:.28mm solid #000!important;opacity:1!important}
   #printRoot .empty-message{display:none!important}
 }
+
+/* v7 — orientasi mengunci komposisi foto, lalu memutar seluruh pasfoto */
+.photo-lock-surface,
+.photo-composite-surface{
+  position:absolute;
+  left:50%;
+  top:50%;
+  transform-origin:center center;
+}
+.photo-lock-surface{overflow:hidden;background:#fff}
+.photo-thumb-wrap .photo-lock-surface img,
+.photo-adjust-preview .photo-lock-surface img{
+  position:absolute!important;
+  left:50%;
+  top:50%;
+  width:100%!important;
+  height:100%!important;
+  max-width:none;
+  object-fit:cover;
+  transform-origin:center center;
+  will-change:transform,filter;
+}
+.photo-composite-surface{overflow:visible}
+.photo-composite-surface>.image-frame{position:absolute;overflow:hidden}
+.bg-controls .status-text{margin-top:0;line-height:1.45;min-height:32px}
+.bg-controls button:disabled{opacity:.55;cursor:wait}

@@ -1,0 +1,21 @@
+{
+  "javascript_syntax": "passed",
+  "checks": {
+    "locked_orientation_surface": true,
+    "edge_region_growing": true,
+    "hsv_distance": true,
+    "morphological_cleanup": true,
+    "edge_feathering": true,
+    "transparent_png": true,
+    "no_fetch": true,
+    "no_xhr": true,
+    "no_external_script": true
+  },
+  "files": [
+    ".nojekyll",
+    "README.md",
+    "app.js",
+    "index.html",
+    "styles.css"
+  ]
+}

@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0f766e" />
   <meta name="description" content="Aplikasi layout cetak pasfoto dan KTP dua sisi manual untuk usaha fotokopi." />
   <title>Print Studio FC</title>
-  <link rel="stylesheet" href="styles.css" />
-  <script defer src="app.js"></script>
+  <link rel="stylesheet" href="styles.css?v=7" />
+  <script defer src="app.js?v=7"></script>
 </head>
 <body>
   <div id="app">
@@ -291,7 +291,7 @@
       </div>
       <div class="photo-adjust-workspace">
         <div class="photo-adjust-preview-stage">
-          <div id="photoAdjustPreview" class="photo-adjust-preview portrait"><img id="photoAdjustPreviewImage" alt="Pratinjau pengaturan foto" /></div>
+          <div id="photoAdjustPreview" class="photo-adjust-preview portrait"><div id="photoAdjustSurface" class="photo-lock-surface"><img id="photoAdjustPreviewImage" alt="Pratinjau pengaturan foto" /></div></div>
         </div>
         <div class="photo-adjust-controls">
           <div class="rotate-control-row">
@@ -336,7 +336,7 @@
   <div id="bgModal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="bgModalTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <div><strong id="bgModalTitle">Hapus Background</strong><small>Cocok untuk latar yang relatif rata</small></div>
+        <div><strong id="bgModalTitle">Hapus Background</strong><small>Flood-fill dari tepi, cleanup mask, dan feathering lokal</small></div>
         <button id="closeBgModal" class="icon-btn">×</button>
       </div>
       <div class="bg-editor-grid">
@@ -351,7 +351,8 @@
           <label class="check-row"><input id="bgTransparent" type="checkbox" /> Transparan</label>
           <button id="previewBgRemovalBtn" class="btn btn-secondary">Pratinjau</button>
           <button id="applyBgRemovalBtn" class="btn btn-primary">Terapkan</button>
-          <small class="muted">Pemrosesan dilakukan lokal. Hasil terbaik diperoleh dari foto dengan latar polos dan cahaya merata.</small>
+          <div id="bgStatus" class="status-text">Semua proses berlangsung 100% lokal di browser.</div>
+          <small class="muted">Mask dideteksi pada resolusi lebih kecil agar cepat, lalu diperbesar kembali secara halus ke foto kerja.</small>
         </div>
       </div>
     </div>

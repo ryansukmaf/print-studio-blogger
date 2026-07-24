@@ -1,55 +1,44 @@
-# Print Studio FC v6
-
-Versi ini memperbaiki keluaran tanda potong dan merombak editor foto agar lebih nyaman digunakan melalui HP.
+# Print Studio FC v7
 
 ## Perubahan utama
 
-### 1. Tanda potong pada cetak/PDF
+### 1. Orientasi pasfoto dikunci
+Pengaturan zoom, rotasi, geser, brightness, dan kontras tetap melekat pada komposisi foto.
+Saat Potret diubah menjadi Lanskap, aplikasi memutar seluruh pasfoto sebagai satu kesatuan
+seperti foto yang ditidurkan. Fokus dan posisi objek tidak dihitung ulang.
 
-- Tanda potong sekarang menggunakan garis berbasis `border`, bukan warna latar CSS.
-- Garis tetap muncul walaupun opsi **Background graphics** pada dialog cetak tidak diaktifkan.
-- Perbaikan berlaku pada menu Pasfoto dan KTP.
-- Gaya garis juga ditanamkan langsung pada salinan lembar yang dikirim ke dialog cetak.
+### 2. Penghapus background lokal tanpa library
+Seluruh pemrosesan menggunakan JavaScript dan Canvas 2D API di browser:
 
-### 2. Thumbnail pasfoto aktif
+- flood-fill/region-growing dimulai hanya dari piksel tepi gambar;
+- pencocokan warna memakai ruang HSV agar lebih toleran terhadap perubahan pencahayaan;
+- beberapa warna dominan pada tepi dipakai sebagai palet background;
+- opening (erode → dilate) mengurangi bintik salah deteksi;
+- closing (dilate → erode) menutup lubang kecil;
+- mask diberi feathering halus sekitar 2–4 piksel pada hasil akhir;
+- mode transparan menghasilkan PNG;
+- mode warna mengganti background dengan alpha blending halus;
+- foto kamera besar diperkecil untuk deteksi mask, lalu mask diperbesar kembali;
+- tidak ada API, server, library eksternal, atau build step.
 
-Thumbnail di samping nama berkas sekarang langsung memperlihatkan:
+## Trade-off HSV
 
-- orientasi potret/lanskap;
-- zoom;
-- rotasi;
-- pergeseran X dan Y;
-- brightness;
-- kontras;
-- mode hitam putih.
+HSV lebih toleran terhadap perubahan terang-gelap daripada jarak RGB sederhana, tetapi
+perhitungannya lebih berat. Untuk menjaga kecepatan pada HP, analisis mask dibatasi sekitar
+720 px pada sisi terpanjang di perangkat mobile dan sekitar 900 px di desktop. Foto kerja
+tetap dipertahankan pada resolusi yang memadai untuk pasfoto, lalu mask di-upscale dengan
+interpolasi halus.
 
-Tombol **Atur Foto**, orientasi, salin, dan hapus ditempatkan pada bagian atas kartu agar mudah dijangkau di HP.
+## Cara memperbarui GitHub
 
-### 3. Editor foto baru
+Timpa berkas berikut di root repository:
 
-Tombol **Atur Foto** membuka jendela editor seperti referensi video, dengan:
+- index.html
+- styles.css
+- app.js
+- README.md
+- .nojekyll
 
-- pratinjau besar;
-- tombol rotasi kiri/kanan 90°;
-- input angka rotasi;
-- slider dan input angka Zoom;
-- slider dan input angka Geser X;
-- slider dan input angka Geser Y;
-- slider dan input angka Brightness;
-- slider dan input angka Kontras;
-- Reset, Batal, dan Terapkan.
+Commit yang disarankan:
 
-Perubahan terlihat langsung pada pratinjau editor dan layout kertas.
-
-## Cara memperbarui GitHub Pages
-
-Timpa berkas berikut pada repository:
-
-- `index.html`
-- `styles.css`
-- `app.js`
-- `README.md`
-
-Commit dengan pesan, misalnya:
-
-`Update Print Studio FC v6`
+Update Print Studio FC v7

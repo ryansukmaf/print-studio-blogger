@@ -23,6 +23,11 @@
     bgItemId: null,
     bgOriginalImageData: null,
     bgSourceSize: null,
+    bgWorkingCanvas: null,
+    bgAnalysis: null,
+    bgMaskCache: null,
+    bgJobToken: 0,
+    bgPreviewTimer: null,
     ktp: {
       front: '',
       back: '',
@@ -423,31 +428,40 @@
     return { top, right, bottom, left };
   }
 
-  function getPhotoDimensions(item) {
+  function getPhotoPortraitDimensions(item) {
     const width = Math.max(1, Number(item.width) || 1);
     const height = Math.max(1, Number(item.height) || 1);
-    const shortSide = Math.min(width, height);
-    const longSide = Math.max(width, height);
-    return item.orientation === 'landscape'
-      ? { w: longSide, h: shortSide }
-      : { w: shortSide, h: longSide };
+    return { w: Math.min(width, height), h: Math.max(width, height) };
   }
 
-  function getPhotoLayoutBox(item) {
-    const base = getPhotoDimensions(item);
+  function getPhotoDimensions(item) {
+    const portrait = getPhotoPortraitDimensions(item);
+    return item.orientation === 'landscape'
+      ? { w: portrait.h, h: portrait.w }
+      : { ...portrait };
+  }
+
+  function getPhotoSurfaceBox(item) {
+    const base = getPhotoPortraitDimensions(item);
     const frame = item.frameEnabled ? frameValues(item) : { top: 0, right: 0, bottom: 0, left: 0 };
-    const outer = item.frameEnabled && item.frameMode === 'outset'
+    const surfaceOuter = item.frameEnabled && item.frameMode === 'outset'
       ? { w: base.w + frame.left + frame.right, h: base.h + frame.top + frame.bottom }
       : { w: base.w, h: base.h };
     const photoArea = item.frameEnabled && item.frameMode === 'inset'
       ? { x: frame.left, y: frame.top, w: Math.max(1, base.w - frame.left - frame.right), h: Math.max(1, base.h - frame.top - frame.bottom) }
       : { x: frame.left, y: frame.top, w: base.w, h: base.h };
     const frameArea = item.frameEnabled
-      ? (item.frameMode === 'outset'
-          ? { x: 0, y: 0, w: outer.w, h: outer.h }
-          : { x: 0, y: 0, w: base.w, h: base.h })
+      ? { x: 0, y: 0, w: surfaceOuter.w, h: surfaceOuter.h }
       : null;
-    return { base, frame, outer, photoArea, frameArea };
+    return { base, frame, surfaceOuter, photoArea, frameArea };
+  }
+
+  function getPhotoLayoutBox(item) {
+    const surface = getPhotoSurfaceBox(item);
+    const outer = item.orientation === 'landscape'
+      ? { w: surface.surfaceOuter.h, h: surface.surfaceOuter.w }
+      : { ...surface.surfaceOuter };
+    return { ...surface, outer };
   }
 
   function normalizeAngle(value) {
@@ -458,25 +472,38 @@
   }
 
   function getPhotoImageStyle(item, includeGlobalMode = true) {
-    const dimensions = getPhotoDimensions(item);
-    const landscape = item.orientation === 'landscape';
-    const widthPercent = landscape ? (dimensions.h / dimensions.w) * 100 : 100;
-    const heightPercent = landscape ? (dimensions.w / dimensions.h) * 100 : 100;
-    const extraRotate = landscape ? 90 : 0;
     const grayscale = includeGlobalMode && $('#photoColorMode')?.value === 'bw' ? ' grayscale(100%)' : '';
     return {
       left: `${50 + (Number(item.offsetX) || 0)}%`,
       top: `${50 + (Number(item.offsetY) || 0)}%`,
-      width: `${widthPercent}%`,
-      height: `${heightPercent}%`,
-      transform: `translate(-50%, -50%) scale(${Number(item.zoom) || 1}) rotate(${normalizeAngle(item.rotate) + extraRotate}deg)`,
+      width: '100%',
+      height: '100%',
+      transform: `translate(-50%, -50%) scale(${Number(item.zoom) || 1}) rotate(${normalizeAngle(item.rotate)}deg)`,
       filter: `brightness(${clamp(numberOr(item.brightness, 100), 0, 200)}%) contrast(${clamp(numberOr(item.contrast, 100), 0, 200)}%)${grayscale}`
     };
   }
 
-  function photoStyleAttribute(item) {
-    const style = getPhotoImageStyle(item);
+  function getLockedSurfaceStyle(item) {
+    const portrait = getPhotoPortraitDimensions(item);
+    const oriented = getPhotoDimensions(item);
+    const landscape = item.orientation === 'landscape';
+    return {
+      width: landscape ? `${(portrait.w / oriented.w) * 100}%` : '100%',
+      height: landscape ? `${(portrait.h / oriented.h) * 100}%` : '100%',
+      transform: `translate(-50%, -50%) rotate(${landscape ? 90 : 0}deg)`
+    };
+  }
+
+  function styleToAttribute(style) {
     return Object.entries(style).map(([key, value]) => `${key.replace(/[A-Z]/g, match => `-${match.toLowerCase()}`)}:${value}`).join(';');
+  }
+
+  function photoStyleAttribute(item) {
+    return styleToAttribute(getPhotoImageStyle(item));
+  }
+
+  function lockedSurfaceStyleAttribute(item) {
+    return styleToAttribute(getLockedSurfaceStyle(item));
   }
 
   function renderPhotoItems() {
@@ -501,7 +528,7 @@
       <article class="photo-item" data-id="${item.id}">
         <div class="photo-item-head">
           <button class="photo-thumb-wrap ${item.orientation === 'landscape' ? 'landscape' : 'portrait'}" data-action="open-photo-adjust" title="Atur foto">
-            <img src="${item.src}" alt="${escapeHtml(item.name)}" style="${photoStyleAttribute(item)}" />
+            <span class="photo-lock-surface" style="${lockedSurfaceStyleAttribute(item)}"><img src="${item.src}" alt="${escapeHtml(item.name)}" style="${photoStyleAttribute(item)}" /></span>
           </button>
           <div class="photo-item-title">
             <strong>${escapeHtml(item.name)}</strong>
@@ -613,6 +640,12 @@
     slot.style.width = `${placement.w}mm`;
     slot.style.height = `${placement.h}mm`;
 
+    const surface = document.createElement('div');
+    surface.className = 'photo-composite-surface';
+    surface.style.width = `${box.surfaceOuter.w}mm`;
+    surface.style.height = `${box.surfaceOuter.h}mm`;
+    surface.style.transform = `translate(-50%, -50%) rotate(${item.orientation === 'landscape' ? 90 : 0}deg)`;
+
     if (box.frameArea && item.frameEnabled) {
       const frameLayer = document.createElement('div');
       frameLayer.className = 'image-frame';
@@ -621,7 +654,7 @@
       frameLayer.style.width = `${box.frameArea.w}mm`;
       frameLayer.style.height = `${box.frameArea.h}mm`;
       frameLayer.style.background = item.frameColor || '#ffffff';
-      slot.append(frameLayer);
+      surface.append(frameLayer);
     }
 
     const photoWrap = document.createElement('div');
@@ -637,10 +670,10 @@
     img.alt = '';
     img.style.position = 'absolute';
     img.style.objectFit = 'cover';
-    const visual = getPhotoImageStyle(item);
-    Object.assign(img.style, visual);
+    Object.assign(img.style, getPhotoImageStyle(item));
     photoWrap.append(img);
-    slot.append(photoWrap);
+    surface.append(photoWrap);
+    slot.append(surface);
     return slot;
   }
 
@@ -685,107 +718,435 @@
     $('#photoLayoutInfo').textContent = `${result.placed.length} foto tersusun${result.overflow ? ` · ${result.overflow} tidak muat` : ''}`;
   }
 
-  function openBackgroundEditor(itemId) {
+  function setBackgroundStatus(message, busy = false) {
+    const status = $('#bgStatus');
+    if (status) status.textContent = message;
+    const previewButton = $('#previewBgRemovalBtn');
+    const applyButton = $('#applyBgRemovalBtn');
+    if (previewButton) previewButton.disabled = busy;
+    if (applyButton) applyButton.disabled = busy;
+  }
+
+  function cancelBackgroundJob() {
+    state.bgJobToken += 1;
+    if (state.bgPreviewTimer) clearTimeout(state.bgPreviewTimer);
+    state.bgPreviewTimer = null;
+  }
+
+  function yieldToBrowser() {
+    return new Promise(resolve => setTimeout(resolve, 0));
+  }
+
+  async function openBackgroundEditor(itemId) {
     const item = state.photoItems.find(entry => entry.id === itemId);
     if (!item) return;
+    cancelBackgroundJob();
     state.bgItemId = itemId;
-    loadImage(item.src).then(img => {
-      const maxSide = 1400;
-      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    state.bgAnalysis = null;
+    state.bgMaskCache = null;
+    setBackgroundStatus('Menyiapkan foto…', true);
+
+    try {
+      const img = await loadImage(item.src);
+      const memory = Number(navigator.deviceMemory) || 8;
+      const maxWorkingSide = (window.innerWidth <= 900 || memory <= 4) ? 1800 : 2400;
+      const scale = Math.min(1, maxWorkingSide / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = $('#bgCanvas');
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       state.bgOriginalImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       state.bgSourceSize = [canvas.width, canvas.height];
+      state.bgWorkingCanvas = document.createElement('canvas');
+      state.bgWorkingCanvas.width = canvas.width;
+      state.bgWorkingCanvas.height = canvas.height;
+      state.bgWorkingCanvas.getContext('2d').putImageData(state.bgOriginalImageData, 0, 0);
       $('#bgModal').classList.remove('hidden');
-    }).catch(error => alert(error.message));
+      setBackgroundStatus(`Foto kerja ${canvas.width}×${canvas.height}px. Menganalisis tepi gambar…`, true);
+      await previewBackgroundRemoval({ rebuildMask: true });
+    } catch (error) {
+      setBackgroundStatus(error.message || 'Gagal membuka foto.', false);
+      alert(error.message || 'Gagal membuka foto.');
+    }
   }
 
-  function averageCornerColor(data, width, height) {
-    const patch = Math.max(3, Math.round(Math.min(width, height) * 0.025));
-    const points = [[0, 0], [width - patch, 0], [0, height - patch], [width - patch, height - patch]];
-    let r = 0, g = 0, b = 0, count = 0;
-    for (const [sx, sy] of points) {
-      for (let y = sy; y < sy + patch; y += 1) {
-        for (let x = sx; x < sx + patch; x += 1) {
-          const idx = (y * width + x) * 4;
-          r += data[idx]; g += data[idx + 1]; b += data[idx + 2]; count += 1;
-        }
+  function rgbToHsvBytes(r, g, b) {
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const delta = max - min;
+    let hue = 0;
+    if (delta) {
+      if (max === r) hue = ((g - b) / delta) % 6;
+      else if (max === g) hue = ((b - r) / delta) + 2;
+      else hue = ((r - g) / delta) + 4;
+      hue *= 42.5;
+      if (hue < 0) hue += 255;
+    }
+    const saturation = max ? (delta / max) * 255 : 0;
+    return [Math.round(hue), Math.round(saturation), max];
+  }
+
+  function hsvDistance(h1, s1, v1, h2, s2, v2) {
+    const rawHue = Math.abs(h1 - h2);
+    const circularHue = Math.min(rawHue, 255 - rawHue);
+    const hueReliability = Math.min(s1, s2) / 255;
+    const dh = circularHue * 0.72 * hueReliability;
+    const ds = (s1 - s2) * 0.48;
+    const dv = (v1 - v2) * 0.88;
+    return Math.sqrt((dh * dh) + (ds * ds) + (dv * dv));
+  }
+
+  function buildEdgePalette(analysis) {
+    const { width, height, rgba, h, s, v } = analysis;
+    const bins = new Map();
+    const step = Math.max(1, Math.floor((width + height) / 1800));
+
+    const addSample = (index, weight = 1) => {
+      const saturation = s[index];
+      const hueBin = saturation < 24 ? 0 : 1 + Math.floor(h[index] / 16);
+      const saturationBin = Math.floor(saturation / 32);
+      const valueBin = Math.floor(v[index] / 32);
+      const key = `${hueBin}:${saturationBin}:${valueBin}`;
+      const offset = index * 4;
+      const bucket = bins.get(key) || { count: 0, r: 0, g: 0, b: 0 };
+      bucket.count += weight;
+      bucket.r += rgba[offset] * weight;
+      bucket.g += rgba[offset + 1] * weight;
+      bucket.b += rgba[offset + 2] * weight;
+      bins.set(key, bucket);
+    };
+
+    for (let x = 0; x < width; x += step) {
+      addSample(x);
+      addSample((height - 1) * width + x);
+    }
+    for (let y = step; y < height - step; y += step) {
+      addSample(y * width);
+      addSample(y * width + width - 1);
+    }
+
+    const cornerRadius = Math.max(2, Math.round(Math.min(width, height) * 0.025));
+    const corners = [
+      [0, 0],
+      [Math.max(0, width - cornerRadius), 0],
+      [0, Math.max(0, height - cornerRadius)],
+      [Math.max(0, width - cornerRadius), Math.max(0, height - cornerRadius)]
+    ];
+    corners.forEach(([sx, sy]) => {
+      for (let y = sy; y < Math.min(height, sy + cornerRadius); y += step) {
+        for (let x = sx; x < Math.min(width, sx + cornerRadius); x += step) addSample(y * width + x, 2.5);
+      }
+    });
+
+    const sorted = [...bins.values()].sort((a, b) => b.count - a.count);
+    const palette = [];
+    const maxCount = sorted[0]?.count || 1;
+    for (const bucket of sorted) {
+      if (palette.length >= 5 || bucket.count < maxCount * 0.055) break;
+      const rgb = [bucket.r / bucket.count, bucket.g / bucket.count, bucket.b / bucket.count];
+      const hsv = rgbToHsvBytes(rgb[0], rgb[1], rgb[2]);
+      const duplicate = palette.some(entry => hsvDistance(hsv[0], hsv[1], hsv[2], entry.h, entry.s, entry.v) < 10);
+      if (!duplicate) palette.push({ h: hsv[0], s: hsv[1], v: hsv[2] });
+    }
+    if (!palette.length) palette.push({ h: h[0], s: s[0], v: v[0] });
+    return palette;
+  }
+
+  async function prepareBackgroundAnalysis(token) {
+    if (state.bgAnalysis) return state.bgAnalysis;
+    if (!state.bgWorkingCanvas || !state.bgOriginalImageData) throw new Error('Foto sumber belum tersedia.');
+
+    const memory = Number(navigator.deviceMemory) || 8;
+    const maxAnalysisSide = (window.innerWidth <= 900 || memory <= 4) ? 720 : 900;
+    const source = state.bgWorkingCanvas;
+    const scale = Math.min(1, maxAnalysisSide / Math.max(source.width, source.height));
+    const width = Math.max(1, Math.round(source.width * scale));
+    const height = Math.max(1, Math.round(source.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, width, height);
+    const imageData = ctx.getImageData(0, 0, width, height);
+    const rgba = imageData.data;
+    const count = width * height;
+    const h = new Uint8Array(count);
+    const s = new Uint8Array(count);
+    const v = new Uint8Array(count);
+
+    for (let index = 0; index < count; index += 1) {
+      if (token !== state.bgJobToken) throw new Error('Proses dibatalkan.');
+      const offset = index * 4;
+      const hsv = rgbToHsvBytes(rgba[offset], rgba[offset + 1], rgba[offset + 2]);
+      h[index] = hsv[0];
+      s[index] = hsv[1];
+      v[index] = hsv[2];
+      if (index && index % 180000 === 0) {
+        setBackgroundStatus(`Menganalisis warna ${Math.round((index / count) * 100)}%…`, true);
+        await yieldToBrowser();
       }
     }
-    return [r / count, g / count, b / count];
+
+    const analysis = { width, height, rgba, h, s, v, palette: null };
+    analysis.palette = buildEdgePalette(analysis);
+    state.bgAnalysis = analysis;
+    return analysis;
   }
 
-  function hexToRgb(hex) {
-    const value = hex.replace('#', '');
-    return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
+  function distanceToPalette(index, analysis) {
+    let best = Infinity;
+    const h = analysis.h[index];
+    const s = analysis.s[index];
+    const v = analysis.v[index];
+    for (const color of analysis.palette) {
+      const distance = hsvDistance(h, s, v, color.h, color.s, color.v);
+      if (distance < best) best = distance;
+    }
+    return best;
   }
 
-  function calculateRemovedBackground() {
-    if (!state.bgOriginalImageData) return null;
-    const source = state.bgOriginalImageData;
-    const width = source.width;
-    const height = source.height;
-    const output = new ImageData(new Uint8ClampedArray(source.data), width, height);
-    const data = output.data;
-    const bg = averageCornerColor(source.data, width, height);
-    const threshold = Number($('#bgSensitivity').value);
-    const replacement = hexToRgb($('#bgReplacement').value);
-    const transparent = $('#bgTransparent').checked;
-    const visited = new Uint8Array(width * height);
-    const queue = new Int32Array(width * height);
-    let head = 0, tail = 0;
-
-    const add = index => {
-      if (visited[index]) return;
-      visited[index] = 1;
-      queue[tail++] = index;
-    };
-    for (let x = 0; x < width; x += 1) { add(x); add((height - 1) * width + x); }
-    for (let y = 1; y < height - 1; y += 1) { add(y * width); add(y * width + width - 1); }
-
-    while (head < tail) {
-      const pixel = queue[head++];
-      const offset = pixel * 4;
-      const dr = source.data[offset] - bg[0];
-      const dg = source.data[offset + 1] - bg[1];
-      const db = source.data[offset + 2] - bg[2];
-      const distance = Math.sqrt(dr * dr + dg * dg + db * db);
-      if (distance > threshold) continue;
-
-      if (transparent) data[offset + 3] = 0;
-      else {
-        data[offset] = replacement[0];
-        data[offset + 1] = replacement[1];
-        data[offset + 2] = replacement[2];
-        data[offset + 3] = 255;
+  function morph3x3(mask, width, height, mode) {
+    const output = new Uint8Array(mask.length);
+    const dilate = mode === 'dilate';
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        let value = dilate ? 0 : 1;
+        outer: for (let dy = -1; dy <= 1; dy += 1) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= height) continue;
+          for (let dx = -1; dx <= 1; dx += 1) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= width) continue;
+            const neighbor = mask[ny * width + nx];
+            if (dilate && neighbor) { value = 1; break outer; }
+            if (!dilate && !neighbor) { value = 0; break outer; }
+          }
+        }
+        output[y * width + x] = value;
       }
-
-      const x = pixel % width;
-      const y = Math.floor(pixel / width);
-      if (x > 0) add(pixel - 1);
-      if (x < width - 1) add(pixel + 1);
-      if (y > 0) add(pixel - width);
-      if (y < height - 1) add(pixel + width);
     }
     return output;
   }
 
-  function previewBackgroundRemoval() {
-    const output = calculateRemovedBackground();
-    if (!output) return;
-    $('#bgCanvas').getContext('2d').putImageData(output, 0, 0);
+  function boxBlurMask(mask, width, height, radius) {
+    const horizontal = new Float32Array(mask.length);
+    const output = new Uint8Array(mask.length);
+    for (let y = 0; y < height; y += 1) {
+      let sum = 0;
+      let count = 0;
+      for (let x = 0; x <= Math.min(width - 1, radius); x += 1) { sum += mask[y * width + x] * 255; count += 1; }
+      for (let x = 0; x < width; x += 1) {
+        horizontal[y * width + x] = sum / count;
+        const removeX = x - radius;
+        const addX = x + radius + 1;
+        if (removeX >= 0) { sum -= mask[y * width + removeX] * 255; count -= 1; }
+        if (addX < width) { sum += mask[y * width + addX] * 255; count += 1; }
+      }
+    }
+    for (let x = 0; x < width; x += 1) {
+      let sum = 0;
+      let count = 0;
+      for (let y = 0; y <= Math.min(height - 1, radius); y += 1) { sum += horizontal[y * width + x]; count += 1; }
+      for (let y = 0; y < height; y += 1) {
+        const value = clamp(sum / count / 255, 0, 1);
+        const smooth = value * value * (3 - (2 * value));
+        output[y * width + x] = Math.round(smooth * 255);
+        const removeY = y - radius;
+        const addY = y + radius + 1;
+        if (removeY >= 0) { sum -= horizontal[removeY * width + x]; count -= 1; }
+        if (addY < height) { sum += horizontal[addY * width + x]; count += 1; }
+      }
+    }
+    return output;
   }
 
-  function applyBackgroundRemoval() {
-    previewBackgroundRemoval();
+  async function buildBackgroundMask(sensitivity, token) {
+    const analysis = await prepareBackgroundAnalysis(token);
+    const { width, height } = analysis;
+    const total = width * height;
+    const threshold = clamp(Number(sensitivity) || 68, 5, 180);
+    const mask = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+
+    const enqueue = (index, fromIndex = -1, seed = false) => {
+      if (mask[index]) return;
+      const globalDistance = distanceToPalette(index, analysis);
+      let accepted = globalDistance <= threshold;
+      if (!accepted && !seed && fromIndex >= 0 && globalDistance <= threshold * 1.45) {
+        const localDistance = hsvDistance(
+          analysis.h[index], analysis.s[index], analysis.v[index],
+          analysis.h[fromIndex], analysis.s[fromIndex], analysis.v[fromIndex]
+        );
+        accepted = localDistance <= Math.max(7, threshold * 0.28);
+      }
+      if (!accepted) return;
+      mask[index] = 1;
+      queue[tail++] = index;
+    };
+
+    for (let x = 0; x < width; x += 1) {
+      enqueue(x, -1, true);
+      enqueue((height - 1) * width + x, -1, true);
+    }
+    for (let y = 1; y < height - 1; y += 1) {
+      enqueue(y * width, -1, true);
+      enqueue(y * width + width - 1, -1, true);
+    }
+
+    while (head < tail) {
+      if (token !== state.bgJobToken) throw new Error('Proses dibatalkan.');
+      const index = queue[head++];
+      const x = index % width;
+      const y = Math.floor(index / width);
+      if (x > 0) enqueue(index - 1, index);
+      if (x < width - 1) enqueue(index + 1, index);
+      if (y > 0) enqueue(index - width, index);
+      if (y < height - 1) enqueue(index + width, index);
+      if (head % 70000 === 0) {
+        setBackgroundStatus(`Region-growing ${Math.min(99, Math.round((head / Math.max(tail, 1)) * 100))}%…`, true);
+        await yieldToBrowser();
+      }
+    }
+
+    setBackgroundStatus('Membersihkan bintik dan lubang kecil…', true);
+    await yieldToBrowser();
+    const opened = morph3x3(morph3x3(mask, width, height, 'erode'), width, height, 'dilate');
+    await yieldToBrowser();
+    const cleaned = morph3x3(morph3x3(opened, width, height, 'dilate'), width, height, 'erode');
+    await yieldToBrowser();
+    const workingRatio = Math.max(
+      state.bgOriginalImageData.width / width,
+      state.bgOriginalImageData.height / height
+    );
+    const featherRadius = clamp(Math.round(3 / Math.max(1, workingRatio)), 1, 3);
+    const feathered = boxBlurMask(cleaned, width, height, featherRadius);
+    const cache = { width, height, data: feathered, sensitivity: threshold, upscaled: null };
+    state.bgMaskCache = cache;
+    return cache;
+  }
+
+  async function upscaleBackgroundMask(cache, token) {
+    if (cache.upscaled) return cache.upscaled;
+    const sourceMaskCanvas = document.createElement('canvas');
+    sourceMaskCanvas.width = cache.width;
+    sourceMaskCanvas.height = cache.height;
+    const sourceCtx = sourceMaskCanvas.getContext('2d');
+    const maskImage = sourceCtx.createImageData(cache.width, cache.height);
+    for (let index = 0; index < cache.data.length; index += 1) {
+      const value = cache.data[index];
+      const offset = index * 4;
+      maskImage.data[offset] = value;
+      maskImage.data[offset + 1] = value;
+      maskImage.data[offset + 2] = value;
+      maskImage.data[offset + 3] = 255;
+    }
+    sourceCtx.putImageData(maskImage, 0, 0);
+
+    const width = state.bgOriginalImageData.width;
+    const height = state.bgOriginalImageData.height;
+    const targetCanvas = document.createElement('canvas');
+    targetCanvas.width = width;
+    targetCanvas.height = height;
+    const targetCtx = targetCanvas.getContext('2d', { willReadFrequently: true });
+    targetCtx.imageSmoothingEnabled = true;
+    targetCtx.imageSmoothingQuality = 'high';
+    targetCtx.drawImage(sourceMaskCanvas, 0, 0, width, height);
+    const pixels = targetCtx.getImageData(0, 0, width, height).data;
+    const weights = new Uint8Array(width * height);
+    for (let index = 0; index < weights.length; index += 1) {
+      if (token !== state.bgJobToken) throw new Error('Proses dibatalkan.');
+      weights[index] = pixels[index * 4];
+      if (index && index % 500000 === 0) await yieldToBrowser();
+    }
+    cache.upscaled = weights;
+    return weights;
+  }
+
+  function hexToRgb(hex) {
+    const value = String(hex || '#ffffff').replace('#', '');
+    return [
+      parseInt(value.slice(0, 2), 16) || 0,
+      parseInt(value.slice(2, 4), 16) || 0,
+      parseInt(value.slice(4, 6), 16) || 0
+    ];
+  }
+
+  async function composeBackgroundResult(cache, token) {
+    const source = state.bgOriginalImageData;
+    const output = new ImageData(new Uint8ClampedArray(source.data), source.width, source.height);
+    const weights = await upscaleBackgroundMask(cache, token);
+    const replacement = hexToRgb($('#bgReplacement').value);
+    const transparent = $('#bgTransparent').checked;
+    const data = output.data;
+
+    for (let index = 0; index < weights.length; index += 1) {
+      if (token !== state.bgJobToken) throw new Error('Proses dibatalkan.');
+      const weight = weights[index] / 255;
+      const offset = index * 4;
+      if (transparent) {
+        data[offset + 3] = Math.round(source.data[offset + 3] * (1 - weight));
+      } else {
+        data[offset] = Math.round((source.data[offset] * (1 - weight)) + (replacement[0] * weight));
+        data[offset + 1] = Math.round((source.data[offset + 1] * (1 - weight)) + (replacement[1] * weight));
+        data[offset + 2] = Math.round((source.data[offset + 2] * (1 - weight)) + (replacement[2] * weight));
+        data[offset + 3] = 255;
+      }
+      if (index && index % 550000 === 0) {
+        setBackgroundStatus(`Menyusun hasil ${Math.round((index / weights.length) * 100)}%…`, true);
+        await yieldToBrowser();
+      }
+    }
+    return output;
+  }
+
+  async function previewBackgroundRemoval(options = {}) {
+    if (!state.bgOriginalImageData) return null;
+    const rebuildMask = options.rebuildMask === true;
+    const sensitivity = clamp(Number($('#bgSensitivity').value) || 68, 5, 180);
+    const token = ++state.bgJobToken;
+    setBackgroundStatus('Mendeteksi background dari tepi gambar…', true);
+
+    try {
+      let cache = state.bgMaskCache;
+      if (rebuildMask || !cache || cache.sensitivity !== sensitivity) cache = await buildBackgroundMask(sensitivity, token);
+      if (token !== state.bgJobToken) return null;
+      setBackgroundStatus('Membuat transisi tepi halus…', true);
+      const output = await composeBackgroundResult(cache, token);
+      if (token !== state.bgJobToken) return null;
+      $('#bgCanvas').getContext('2d').putImageData(output, 0, 0);
+      setBackgroundStatus(`Pratinjau siap · mask ${cache.width}×${cache.height}px · feather aktif.`, false);
+      return output;
+    } catch (error) {
+      if (error.message !== 'Proses dibatalkan.') setBackgroundStatus(error.message || 'Gagal memproses background.', false);
+      return null;
+    }
+  }
+
+  function scheduleBackgroundPreview(rebuildMask) {
+    if (state.bgPreviewTimer) clearTimeout(state.bgPreviewTimer);
+    setBackgroundStatus(rebuildMask ? 'Menunggu perubahan sensitivitas…' : 'Memperbarui warna hasil…', false);
+    state.bgPreviewTimer = setTimeout(() => {
+      state.bgPreviewTimer = null;
+      previewBackgroundRemoval({ rebuildMask }).catch(() => {});
+    }, rebuildMask ? 260 : 80);
+  }
+
+  async function applyBackgroundRemoval() {
+    const output = await previewBackgroundRemoval({ rebuildMask: false });
+    if (!output) return;
     const item = state.photoItems.find(entry => entry.id === state.bgItemId);
     if (!item) return;
     item.src = $('#bgCanvas').toDataURL('image/png');
     $('#bgModal').classList.add('hidden');
+    cancelBackgroundJob();
     renderPhotoItems();
     renderPhotoSheet();
   }
@@ -798,10 +1159,12 @@
     const article = $(`.photo-item[data-id="${item.id}"]`);
     if (!article) return;
     const wrap = $('.photo-thumb-wrap', article);
-    const img = $('.photo-thumb-wrap img', article);
-    if (!wrap || !img) return;
+    const surface = $('.photo-lock-surface', article);
+    const img = $('.photo-lock-surface img', article);
+    if (!wrap || !surface || !img) return;
     wrap.classList.toggle('landscape', item.orientation === 'landscape');
     wrap.classList.toggle('portrait', item.orientation !== 'landscape');
+    Object.assign(surface.style, getLockedSurfaceStyle(item));
     Object.assign(img.style, getPhotoImageStyle(item));
   }
 
@@ -809,12 +1172,14 @@
     const item = activePhotoEditorItem();
     if (!item) return;
     const preview = $('#photoAdjustPreview');
+    const surface = $('#photoAdjustSurface');
     const img = $('#photoAdjustPreviewImage');
     const dimensions = getPhotoDimensions(item);
     preview.classList.toggle('landscape', item.orientation === 'landscape');
     preview.classList.toggle('portrait', item.orientation !== 'landscape');
     preview.style.aspectRatio = `${dimensions.w} / ${dimensions.h}`;
     img.src = item.src;
+    Object.assign(surface.style, getLockedSurfaceStyle(item));
     Object.assign(img.style, getPhotoImageStyle(item));
     updatePhotoCardPreview(item);
   }
@@ -968,12 +1333,15 @@
     $('#applyPhotoAdjust').addEventListener('click', () => closePhotoAdjustEditor(true));
     $('#cancelPhotoAdjust').addEventListener('click', () => closePhotoAdjustEditor(false));
     $('#closePhotoAdjustModal').addEventListener('click', () => closePhotoAdjustEditor(false));
-    $('#closeBgModal').addEventListener('click', () => $('#bgModal').classList.add('hidden'));
-    $('#previewBgRemovalBtn').addEventListener('click', previewBackgroundRemoval);
+    $('#closeBgModal').addEventListener('click', () => {
+      cancelBackgroundJob();
+      $('#bgModal').classList.add('hidden');
+    });
+    $('#previewBgRemovalBtn').addEventListener('click', () => previewBackgroundRemoval({ rebuildMask: true }));
     $('#applyBgRemovalBtn').addEventListener('click', applyBackgroundRemoval);
-    $('#bgSensitivity').addEventListener('input', previewBackgroundRemoval);
-    $('#bgReplacement').addEventListener('input', previewBackgroundRemoval);
-    $('#bgTransparent').addEventListener('change', previewBackgroundRemoval);
+    $('#bgSensitivity').addEventListener('input', () => scheduleBackgroundPreview(true));
+    $('#bgReplacement').addEventListener('input', () => scheduleBackgroundPreview(false));
+    $('#bgTransparent').addEventListener('change', () => scheduleBackgroundPreview(false));
   }
 
   // ----------------------------- KTP ------------------------------
@@ -1421,6 +1789,13 @@
     state.photoEditorItemId = null;
     state.photoEditorSnapshot = null;
     $('#photoAdjustModal').classList.add('hidden');
+    cancelBackgroundJob();
+    state.bgItemId = null;
+    state.bgOriginalImageData = null;
+    state.bgWorkingCanvas = null;
+    state.bgAnalysis = null;
+    state.bgMaskCache = null;
+    $('#bgModal').classList.add('hidden');
     state.ktp.front = '';
     state.ktp.back = '';
     renderPhotoItems();
