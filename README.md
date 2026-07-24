@@ -1,26 +1,30 @@
-# Print Studio FC v4
+# Print Studio FC v5
 
-Perubahan utama versi ini:
+Versi ini memperbaiki perilaku orientasi dan jarak pada modul Cetak Pasfoto.
 
-1. **Cetak Pasfoto**
-   - Tombol **Ubah ke Lanskap/Potret** sekarang mengubah **layout foto dan isi fotonya**. Saat diubah ke lanskap, gambar ikut diputar 90° pada lembar cetak.
-   - Fitur **Frame** ditambahkan di bawah menu **Atur Zoom, Rotasi & Geser**.
-   - Opsi frame meliputi:
-     - aktif/nonaktif,
-     - mode **Outset** atau **Inset**,
-     - same on all sides,
-     - ukuran frame dalam mm,
-     - warna frame.
-   - Ditambahkan pilihan **Mode warna**: Berwarna / Hitam putih.
+## Perubahan v5
 
-2. **Semua menu**
-   - Pilihan **Mode warna** ditambahkan di bawah **Tanda potong**.
-   - Jika memilih **Hitam putih**, pratinjau dan hasil cetak/PDF akan berubah menjadi grayscale.
+### 1. Portrait dan landscape benar-benar berbeda
+- Mode **Potret** menggunakan ukuran dasar, misalnya 30 × 40 mm.
+- Mode **Lanskap** menukar ukuran menjadi 40 × 30 mm.
+- Isi gambar ikut diputar 90° dan disesuaikan ke bingkai landscape, bukan hanya mengubah bentuk canvas.
+- Zoom, rotasi tambahan, dan pergeseran tetap dapat digunakan setelah orientasi diubah.
 
-## Berkas utama
+### 2. Jarak hanya untuk ukuran foto yang berbeda
+- Kolom **Jarak antarukuran** hanya memberi ruang ketika ukuran atau orientasi foto berubah.
+- Foto dengan ukuran sama disusun rapat, edge-to-edge, tanpa jarak.
+- Bila foto dengan ukuran berbeda masih muat dalam baris yang sama, jarak hanya muncul pada batas pergantian ukuran.
+- Jika ukuran yang sama berlanjut ke baris berikutnya, antarbaris tetap rapat.
+- Frame tetap menjadi bagian dari setiap foto dan tidak menggunakan nilai jarak layout.
+
+### 3. Tanda potong mengikuti susunan baru
+- Pada foto yang rapat, tanda potong berada di batas bersama antar foto.
+- Pada ruang antarukuran, tanda potong berada di titik tengah ruang tersebut.
+
+## Berkas yang perlu diunggah ke GitHub
 - `index.html`
 - `styles.css`
 - `app.js`
+- `.nojekyll`
 
-## Cara update GitHub
-Timpa berkas lama di repository dengan tiga berkas utama di atas, lalu commit perubahan.
+Timpa berkas lama di root repository, lalu commit perubahan.

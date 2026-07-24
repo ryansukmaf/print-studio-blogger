@@ -102,20 +102,20 @@
     return [...new Set(values.map(value => Math.round(value * factor) / factor))].sort((a, b) => a - b);
   }
 
-  function addSheetCutGuides(sheet, placements, gap, style, paperW, paperH) {
+  function addSheetCutGuides(sheet, placements, gap, style, paperW, paperH, geometry = null) {
     $$('.cut-guide-layer', sheet).forEach(layer => layer.remove());
     if (style === 'none' || !placements.length) return;
 
     const halfGap = Math.max(0, gap) / 2;
-    const minX = Math.max(0, Math.min(...placements.map(item => item.x - halfGap)));
-    const maxX = Math.min(paperW, Math.max(...placements.map(item => item.x + item.w + halfGap)));
-    const minY = Math.max(0, Math.min(...placements.map(item => item.y - halfGap)));
-    const maxY = Math.min(paperH, Math.max(...placements.map(item => item.y + item.h + halfGap)));
-    const xCuts = uniqueCoordinates(placements.flatMap(item => [
+    const minX = geometry?.minX ?? Math.max(0, Math.min(...placements.map(item => item.x - halfGap)));
+    const maxX = geometry?.maxX ?? Math.min(paperW, Math.max(...placements.map(item => item.x + item.w + halfGap)));
+    const minY = geometry?.minY ?? Math.max(0, Math.min(...placements.map(item => item.y - halfGap)));
+    const maxY = geometry?.maxY ?? Math.min(paperH, Math.max(...placements.map(item => item.y + item.h + halfGap)));
+    const xCuts = geometry?.xCuts ?? uniqueCoordinates(placements.flatMap(item => [
       Math.max(0, item.x - halfGap),
       Math.min(paperW, item.x + item.w + halfGap)
     ]));
-    const yCuts = uniqueCoordinates(placements.flatMap(item => [
+    const yCuts = geometry?.yCuts ?? uniqueCoordinates(placements.flatMap(item => [
       Math.max(0, item.y - halfGap),
       Math.min(paperH, item.y + item.h + halfGap)
     ]));
@@ -205,6 +205,101 @@
       rowHeight = Math.max(rowHeight, rect.h);
     }
     return { placed, overflow };
+  }
+
+
+  function packPhotoBands(rectangles, paperW, paperH, margin, bandGap) {
+    const placed = [];
+    const rows = [];
+    let overflow = 0;
+    let x = margin;
+    let y = margin;
+    let rowHeight = 0;
+    let rowPlacements = [];
+    let rowKeys = new Set();
+    let previousKey = null;
+
+    const finishRow = () => {
+      if (!rowPlacements.length) return;
+      rows.push({
+        y,
+        h: rowHeight,
+        placements: rowPlacements,
+        keys: new Set(rowKeys)
+      });
+      rowPlacements = [];
+      rowKeys = new Set();
+      rowHeight = 0;
+      x = margin;
+    };
+
+    rectangles.forEach(rect => {
+      const horizontalGap = rowPlacements.length && previousKey !== rect.sizeKey ? bandGap : 0;
+      const candidateX = x + horizontalGap;
+
+      if (rowPlacements.length && candidateX + rect.w > paperW - margin + 0.001) {
+        const previousRow = {
+          keys: new Set(rowKeys),
+          lastKey: previousKey
+        };
+        finishRow();
+        const sameBandContinues = previousRow.keys.size === 1 && previousRow.lastKey === rect.sizeKey;
+        y += rows.at(-1).h + (sameBandContinues ? 0 : bandGap);
+        previousKey = null;
+      }
+
+      if (y + rect.h > paperH - margin + 0.001 || rect.w > paperW - (2 * margin) + 0.001) {
+        overflow += 1;
+        return;
+      }
+
+      const gapBefore = rowPlacements.length && previousKey !== rect.sizeKey ? bandGap : 0;
+      x += gapBefore;
+      const placement = { ...rect, x, y };
+      placed.push(placement);
+      rowPlacements.push(placement);
+      rowKeys.add(rect.sizeKey);
+      rowHeight = Math.max(rowHeight, rect.h);
+      x += rect.w;
+      previousKey = rect.sizeKey;
+    });
+    finishRow();
+
+    const xCuts = [];
+    rows.forEach(row => {
+      const items = [...row.placements].sort((a, b) => a.x - b.x);
+      if (!items.length) return;
+      xCuts.push(items[0].x);
+      for (let index = 0; index < items.length - 1; index += 1) {
+        const current = items[index];
+        const next = items[index + 1];
+        const currentRight = current.x + current.w;
+        xCuts.push(next.x > currentRight + 0.001 ? (currentRight + next.x) / 2 : currentRight);
+      }
+      xCuts.push(items.at(-1).x + items.at(-1).w);
+    });
+
+    const yCuts = [];
+    if (rows.length) {
+      yCuts.push(rows[0].y);
+      for (let index = 0; index < rows.length - 1; index += 1) {
+        const currentBottom = rows[index].y + rows[index].h;
+        const nextTop = rows[index + 1].y;
+        yCuts.push(nextTop > currentBottom + 0.001 ? (currentBottom + nextTop) / 2 : currentBottom);
+      }
+      yCuts.push(rows.at(-1).y + rows.at(-1).h);
+    }
+
+    const geometry = placed.length ? {
+      minX: Math.min(...placed.map(item => item.x)),
+      maxX: Math.max(...placed.map(item => item.x + item.w)),
+      minY: Math.min(...placed.map(item => item.y)),
+      maxY: Math.max(...placed.map(item => item.y + item.h)),
+      xCuts: uniqueCoordinates(xCuts),
+      yCuts: uniqueCoordinates(yCuts)
+    } : null;
+
+    return { placed, overflow, rows, geometry };
   }
 
   function updatePrintPageStyle(widthMm, heightMm) {
@@ -351,7 +446,7 @@
       return `
       <article class="photo-item" data-id="${item.id}">
         <div class="photo-item-head">
-          <img class="photo-thumb ${item.orientation === 'landscape' ? 'landscape' : ''}" src="${item.src}" alt="${escapeHtml(item.name)}" />
+          <div class="photo-thumb-wrap ${item.orientation === 'landscape' ? 'landscape' : 'portrait'}"><img src="${item.src}" alt="${escapeHtml(item.name)}" /></div>
           <div class="photo-item-title"><strong>${escapeHtml(item.name)}</strong><small>${summary} · ${orientationLabel}</small></div>
           <button class="icon-btn" data-action="delete-photo" title="Hapus">×</button>
         </div>
@@ -488,8 +583,19 @@
     const img = document.createElement('img');
     img.src = item.src;
     img.alt = '';
+    img.style.position = 'absolute';
+    img.style.left = `${50 + item.offsetX}%`;
+    img.style.top = `${50 + item.offsetY}%`;
+    img.style.objectFit = 'cover';
     const extraRotate = item.orientation === 'landscape' ? 90 : 0;
-    img.style.transform = `translate(${item.offsetX}%, ${item.offsetY}%) scale(${item.zoom}) rotate(${item.rotate + extraRotate}deg)`;
+    if (item.orientation === 'landscape') {
+      img.style.width = `${box.photoArea.h}mm`;
+      img.style.height = `${box.photoArea.w}mm`;
+    } else {
+      img.style.width = '100%';
+      img.style.height = '100%';
+    }
+    img.style.transform = `translate(-50%, -50%) scale(${item.zoom}) rotate(${item.rotate + extraRotate}deg)`;
     if ($('#photoColorMode').value === 'bw') img.style.filter = 'grayscale(100%)';
     photoWrap.append(img);
     slot.append(photoWrap);
@@ -513,17 +619,26 @@
     }
 
     const rectangles = [];
-    for (const item of state.photoItems) {
+    state.photoItems.forEach((item, itemOrder) => {
       const layout = getPhotoLayoutBox(item);
-      for (let index = 0; index < item.qty; index += 1) rectangles.push({ w: layout.outer.w, h: layout.outer.h, itemId: item.id });
-    }
-    rectangles.sort((a, b) => b.h - a.h || b.w - a.w);
-    const result = packRects(rectangles, paperW, paperH, margin, gap);
+      const base = getPhotoDimensions(item);
+      for (let index = 0; index < item.qty; index += 1) {
+        rectangles.push({
+          w: layout.outer.w,
+          h: layout.outer.h,
+          itemId: item.id,
+          itemOrder,
+          sizeKey: `${base.w.toFixed(3)}x${base.h.toFixed(3)}`
+        });
+      }
+    });
+    rectangles.sort((a, b) => b.h - a.h || b.w - a.w || a.itemOrder - b.itemOrder);
+    const result = packPhotoBands(rectangles, paperW, paperH, margin, gap);
     result.placed.forEach(placement => {
       const item = state.photoItems.find(entry => entry.id === placement.itemId);
       sheet.append(makePhotoSlot(item, placement, cutStyle));
     });
-    addSheetCutGuides(sheet, result.placed, gap, cutStyle, paperW, paperH);
+    addSheetCutGuides(sheet, result.placed, gap, cutStyle, paperW, paperH, result.geometry);
     sheet.classList.remove('empty-sheet');
     $('#photoLayoutInfo').textContent = `${result.placed.length} foto tersusun${result.overflow ? ` · ${result.overflow} tidak muat` : ''}`;
   }
