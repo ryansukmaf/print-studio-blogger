@@ -273,7 +273,16 @@
         offsetY: 0,
         rotate: 0,
         orientation: 'portrait',
-        editorOpen: false
+        editorOpen: false,
+        frameOpen: false,
+        frameEnabled: false,
+        frameMode: 'outset',
+        frameSame: true,
+        frameColor: '#ffffff',
+        frameTop: 2,
+        frameRight: 2,
+        frameBottom: 2,
+        frameLeft: 2
       });
     }
     renderPhotoItems();
@@ -286,6 +295,14 @@
     return ['20x30', '30x40', '40x60', '35x45'].includes(key) ? key : 'custom';
   }
 
+  function frameValues(item) {
+    const top = clamp(Number(item.frameTop) || 0, 0, 20);
+    const right = clamp(Number(item.frameRight) || 0, 0, 20);
+    const bottom = clamp(Number(item.frameBottom) || 0, 0, 20);
+    const left = clamp(Number(item.frameLeft) || 0, 0, 20);
+    return { top, right, bottom, left };
+  }
+
   function getPhotoDimensions(item) {
     const width = Math.max(1, Number(item.width) || 1);
     const height = Math.max(1, Number(item.height) || 1);
@@ -294,6 +311,23 @@
     return item.orientation === 'landscape'
       ? { w: longSide, h: shortSide }
       : { w: shortSide, h: longSide };
+  }
+
+  function getPhotoLayoutBox(item) {
+    const base = getPhotoDimensions(item);
+    const frame = item.frameEnabled ? frameValues(item) : { top: 0, right: 0, bottom: 0, left: 0 };
+    const outer = item.frameEnabled && item.frameMode === 'outset'
+      ? { w: base.w + frame.left + frame.right, h: base.h + frame.top + frame.bottom }
+      : { w: base.w, h: base.h };
+    const photoArea = item.frameEnabled && item.frameMode === 'inset'
+      ? { x: frame.left, y: frame.top, w: Math.max(1, base.w - frame.left - frame.right), h: Math.max(1, base.h - frame.top - frame.bottom) }
+      : { x: frame.left, y: frame.top, w: base.w, h: base.h };
+    const frameArea = item.frameEnabled
+      ? (item.frameMode === 'outset'
+          ? { x: 0, y: 0, w: outer.w, h: outer.h }
+          : { x: 0, y: 0, w: base.w, h: base.h })
+      : null;
+    return { base, frame, outer, photoArea, frameArea };
   }
 
   function renderPhotoItems() {
@@ -306,9 +340,14 @@
       const preset = photoPresetValue(item);
       const isCustom = preset === 'custom';
       const dimensions = getPhotoDimensions(item);
+      const frame = frameValues(item);
       const summary = isCustom ? `${dimensions.w} × ${dimensions.h} mm · ${item.qty} lembar` : `${item.qty} lembar`;
       const orientationLabel = item.orientation === 'landscape' ? 'Lanskap' : 'Potret';
       const orientationTarget = item.orientation === 'landscape' ? 'Potret' : 'Lanskap';
+      const sameFrame = item.frameSame !== false;
+      const frameSummary = item.frameEnabled
+        ? `${item.frameMode === 'outset' ? 'Outset' : 'Inset'} · ${sameFrame ? `${frame.top} mm` : `${frame.top}/${frame.right}/${frame.bottom}/${frame.left} mm`}`
+        : 'Belum aktif';
       return `
       <article class="photo-item" data-id="${item.id}">
         <div class="photo-item-head">
@@ -337,17 +376,42 @@
             <button class="btn btn-light btn-small" data-action="toggle-orientation" title="Ubah susunan foto pada kertas">↔ Ubah ke ${orientationTarget}</button>
             <button class="btn btn-light btn-small" data-action="duplicate-photo" title="Buat salinan untuk ukuran lain">⧉ Salin</button>
           </div>
-          <button class="btn btn-secondary btn-small photo-adjust-toggle ${item.editorOpen ? 'active' : ''}" data-action="toggle-adjustments" aria-expanded="${item.editorOpen ? 'true' : 'false'}">
-            Atur Zoom, Rotasi & Geser <span>${item.editorOpen ? '▴' : '▾'}</span>
-          </button>
-          <div class="photo-adjust-panel ${item.editorOpen ? '' : 'hidden'}">
-            <div class="form-grid two numeric-edit-grid">
-              <label>Zoom (%)<input data-field="zoom" data-scale="100" type="number" min="50" max="300" step="1" value="${Math.round(item.zoom * 100)}" /></label>
-              <label>Rotasi (°)<input data-field="rotate" type="number" min="-180" max="180" step="1" value="${item.rotate}" /></label>
-              <label>Geser X (%)<input data-field="offsetX" type="number" min="-100" max="100" step="1" value="${item.offsetX}" /></label>
-              <label>Geser Y (%)<input data-field="offsetY" type="number" min="-100" max="100" step="1" value="${item.offsetY}" /></label>
+          <div class="photo-toggle-stack">
+            <button class="btn btn-secondary btn-small photo-adjust-toggle ${item.editorOpen ? 'active' : ''}" data-action="toggle-adjustments" aria-expanded="${item.editorOpen ? 'true' : 'false'}">
+              Atur Zoom, Rotasi & Geser <span>${item.editorOpen ? '▴' : '▾'}</span>
+            </button>
+            <div class="photo-adjust-panel ${item.editorOpen ? '' : 'hidden'}">
+              <div class="form-grid two numeric-edit-grid">
+                <label>Zoom (%)<input data-field="zoom" data-scale="100" type="number" min="50" max="300" step="1" value="${Math.round(item.zoom * 100)}" /></label>
+                <label>Rotasi (°)<input data-field="rotate" type="number" min="-180" max="180" step="1" value="${item.rotate}" /></label>
+                <label>Geser X (%)<input data-field="offsetX" type="number" min="-100" max="100" step="1" value="${item.offsetX}" /></label>
+                <label>Geser Y (%)<input data-field="offsetY" type="number" min="-100" max="100" step="1" value="${item.offsetY}" /></label>
+              </div>
+              <button class="btn btn-light btn-small full" data-action="reset-position">Reset Posisi</button>
             </div>
-            <button class="btn btn-light btn-small full" data-action="reset-position">Reset Posisi</button>
+            <button class="btn btn-secondary btn-small photo-frame-toggle ${item.frameOpen ? 'active' : ''}" data-action="toggle-frame" aria-expanded="${item.frameOpen ? 'true' : 'false'}">
+              Frame <span>${item.frameOpen ? '▴' : '▾'}</span>
+            </button>
+            <div class="photo-frame-panel ${item.frameOpen ? '' : 'hidden'}">
+              <label class="check-row"><input data-field="frameEnabled" type="checkbox" ${item.frameEnabled ? 'checked' : ''} /> Aktifkan frame</label>
+              <div class="frame-segment">
+                <button type="button" class="${item.frameMode === 'outset' ? 'active' : ''}" data-action="frame-mode" data-value="outset">Outset</button>
+                <button type="button" class="${item.frameMode === 'inset' ? 'active' : ''}" data-action="frame-mode" data-value="inset">Inset</button>
+              </div>
+              <label class="check-row"><input data-field="frameSame" type="checkbox" ${sameFrame ? 'checked' : ''} /> Same on all sides</label>
+              <div class="form-grid two ${sameFrame ? '' : 'hidden'}">
+                <label>Frame size (mm)<input data-field="frameTop" type="number" min="0" max="20" step="0.5" value="${frame.top}" /></label>
+                <label>Warna frame<input data-field="frameColor" type="color" value="${item.frameColor || '#ffffff'}" /></label>
+              </div>
+              <div class="form-grid two ${sameFrame ? 'hidden' : ''}">
+                <label>Atas (mm)<input data-field="frameTop" type="number" min="0" max="20" step="0.5" value="${frame.top}" /></label>
+                <label>Kanan (mm)<input data-field="frameRight" type="number" min="0" max="20" step="0.5" value="${frame.right}" /></label>
+                <label>Bawah (mm)<input data-field="frameBottom" type="number" min="0" max="20" step="0.5" value="${frame.bottom}" /></label>
+                <label>Kiri (mm)<input data-field="frameLeft" type="number" min="0" max="20" step="0.5" value="${frame.left}" /></label>
+                <label>Warna frame<input data-field="frameColor" type="color" value="${item.frameColor || '#ffffff'}" /></label>
+              </div>
+              <div class="frame-preview-note">${frameSummary}. Outset menambah bingkai ke luar ukuran foto, sedangkan Inset membuat bingkai ke dalam area foto.</div>
+            </div>
           </div>
           <div class="photo-item-actions">
             <button class="btn btn-light btn-small" data-action="reset-photo">Pulihkan Foto</button>
@@ -372,27 +436,63 @@
       }
       renderPhotoItems();
     } else if (field) {
-      const numericValue = Number(control.value);
-      item[field] = control.dataset.scale ? numericValue / Number(control.dataset.scale) : numericValue;
+      let value;
+      if (control.type === 'checkbox') value = control.checked;
+      else if (control.type === 'color') value = control.value;
+      else {
+        const numericValue = Number(control.value);
+        value = control.dataset.scale ? numericValue / Number(control.dataset.scale) : numericValue;
+      }
+      item[field] = value;
+      if (field === 'frameSame' && value) {
+        item.frameRight = item.frameTop;
+        item.frameBottom = item.frameTop;
+        item.frameLeft = item.frameTop;
+      }
+      if (item.frameSame && ['frameTop','frameRight','frameBottom','frameLeft'].includes(field)) {
+        item.frameTop = item.frameRight = item.frameBottom = item.frameLeft = Number(item[field]) || 0;
+      }
+      if (['frameEnabled','frameSame','frameTop','frameRight','frameBottom','frameLeft','frameColor'].includes(field)) renderPhotoItems();
     }
     renderPhotoSheet();
   }
 
   function makePhotoSlot(item, placement, cutStyle) {
+    const box = getPhotoLayoutBox(item);
     const slot = document.createElement('div');
     slot.className = 'print-item';
     slot.style.left = `${placement.x}mm`;
     slot.style.top = `${placement.y}mm`;
     slot.style.width = `${placement.w}mm`;
     slot.style.height = `${placement.h}mm`;
-    const frame = document.createElement('div');
-    frame.className = 'image-frame';
+
+    if (box.frameArea && item.frameEnabled) {
+      const frameLayer = document.createElement('div');
+      frameLayer.className = 'image-frame';
+      frameLayer.style.left = `${box.frameArea.x}mm`;
+      frameLayer.style.top = `${box.frameArea.y}mm`;
+      frameLayer.style.width = `${box.frameArea.w}mm`;
+      frameLayer.style.height = `${box.frameArea.h}mm`;
+      frameLayer.style.background = item.frameColor || '#ffffff';
+      slot.append(frameLayer);
+    }
+
+    const photoWrap = document.createElement('div');
+    photoWrap.className = 'image-frame';
+    photoWrap.style.left = `${box.photoArea.x}mm`;
+    photoWrap.style.top = `${box.photoArea.y}mm`;
+    photoWrap.style.width = `${box.photoArea.w}mm`;
+    photoWrap.style.height = `${box.photoArea.h}mm`;
+    photoWrap.style.background = '#ffffff';
+
     const img = document.createElement('img');
     img.src = item.src;
     img.alt = '';
-    img.style.transform = `translate(${item.offsetX}%, ${item.offsetY}%) scale(${item.zoom}) rotate(${item.rotate}deg)`;
-    frame.append(img);
-    slot.append(frame);
+    const extraRotate = item.orientation === 'landscape' ? 90 : 0;
+    img.style.transform = `translate(${item.offsetX}%, ${item.offsetY}%) scale(${item.zoom}) rotate(${item.rotate + extraRotate}deg)`;
+    if ($('#photoColorMode').value === 'bw') img.style.filter = 'grayscale(100%)';
+    photoWrap.append(img);
+    slot.append(photoWrap);
     return slot;
   }
 
@@ -414,8 +514,8 @@
 
     const rectangles = [];
     for (const item of state.photoItems) {
-      const dimensions = getPhotoDimensions(item);
-      for (let index = 0; index < item.qty; index += 1) rectangles.push({ w: dimensions.w, h: dimensions.h, itemId: item.id });
+      const layout = getPhotoLayoutBox(item);
+      for (let index = 0; index < item.qty; index += 1) rectangles.push({ w: layout.outer.w, h: layout.outer.h, itemId: item.id });
     }
     rectangles.sort((a, b) => b.h - a.h || b.w - a.w);
     const result = packRects(rectangles, paperW, paperH, margin, gap);
@@ -554,17 +654,19 @@
       if (actionButton.dataset.action === 'reset-photo') Object.assign(item, { src: item.originalSrc, zoom: 1, offsetX: 0, offsetY: 0, rotate: 0 });
       if (actionButton.dataset.action === 'reset-position') Object.assign(item, { zoom: 1, offsetX: 0, offsetY: 0, rotate: 0 });
       if (actionButton.dataset.action === 'toggle-adjustments') item.editorOpen = !item.editorOpen;
+      if (actionButton.dataset.action === 'toggle-frame') item.frameOpen = !item.frameOpen;
+      if (actionButton.dataset.action === 'frame-mode') item.frameMode = actionButton.dataset.value;
       if (actionButton.dataset.action === 'toggle-orientation') item.orientation = item.orientation === 'landscape' ? 'portrait' : 'landscape';
       if (actionButton.dataset.action === 'duplicate-photo') {
         const index = state.photoItems.findIndex(entry => entry.id === item.id);
-        const copy = { ...item, id: uid(), name: `${item.name} — salinan`, editorOpen: false };
+        const copy = { ...item, id: uid(), name: `${item.name} — salinan`, editorOpen: false, frameOpen: false };
         state.photoItems.splice(index + 1, 0, copy);
       }
       if (actionButton.dataset.action === 'remove-bg') return openBackgroundEditor(item.id);
       renderPhotoItems();
       renderPhotoSheet();
     });
-    ['photoPaper', 'photoOrientation', 'photoMargin', 'photoGap', 'photoCutGuides'].forEach(id => {
+    ['photoPaper', 'photoOrientation', 'photoMargin', 'photoGap', 'photoCutGuides', 'photoColorMode'].forEach(id => {
       $(`#${id}`).addEventListener('input', renderPhotoSheet);
       $(`#${id}`).addEventListener('change', renderPhotoSheet);
     });
@@ -842,6 +944,7 @@
       img.src = src;
       img.alt = '';
       img.style.transform = `rotate(${rotate}deg)`;
+      if ($('#ktpColorMode').value === 'bw') img.style.filter = 'grayscale(100%)';
       frame.append(img);
     } else {
       frame.innerHTML = '<div class="empty-message">Gambar belum tersedia</div>';
@@ -970,7 +1073,7 @@
     $('#editKtpBackBtn').addEventListener('click', () => openKtpCrop('back'));
     $$('#ktpModeSegment button').forEach(button => button.addEventListener('click', () => setKtpMode(button.dataset.value)));
     $$('#ktpPreviewTabs button').forEach(button => button.addEventListener('click', () => showKtpPreviewTab(button.dataset.tab)));
-    ['ktpSingleContent', 'ktpFlipMode', 'ktpRotateBack', 'ktpCopies', 'ktpScale', 'ktpPaper', 'ktpOrientation', 'ktpMargin', 'ktpGap', 'ktpCutGuides', 'ktpOffsetX', 'ktpOffsetY'].forEach(id => {
+    ['ktpSingleContent', 'ktpFlipMode', 'ktpRotateBack', 'ktpCopies', 'ktpScale', 'ktpPaper', 'ktpOrientation', 'ktpMargin', 'ktpGap', 'ktpCutGuides', 'ktpColorMode', 'ktpOffsetX', 'ktpOffsetY'].forEach(id => {
       $(`#${id}`).addEventListener('input', () => {
         if (id === 'ktpOffsetX') localStorage.setItem('ps_ktp_offset_x', $('#ktpOffsetX').value);
         if (id === 'ktpOffsetY') localStorage.setItem('ps_ktp_offset_y', $('#ktpOffsetY').value);
