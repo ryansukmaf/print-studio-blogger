@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0f766e" />
   <meta name="description" content="Aplikasi layout cetak pasfoto dan KTP dua sisi manual untuk usaha fotokopi." />
   <title>Print Studio FC</title>
-  <link rel="stylesheet" href="styles.css?v=7" />
-  <script defer src="app.js?v=7"></script>
+  <link rel="stylesheet" href="styles.css?v=8" />
+  <script defer src="app.js?v=8"></script>
 </head>
 <body>
   <div id="app">
@@ -41,7 +41,7 @@
             <span class="module-icon">🖼️</span>
             <span class="module-content">
               <strong>Cetak Pasfoto</strong>
-              <small>Ukuran 2×3, 3×4, 4×6, ukuran khusus, ganti background, dan susun otomatis.</small>
+              <small>Ukuran 2×3, 3×4, 4×6, ukuran khusus, editor foto, frame, dan susun otomatis.</small>
             </span>
             <span class="module-arrow">→</span>
           </button>
@@ -142,19 +142,32 @@
 
           <div class="panel-section">
             <label class="field-label">1. Masukkan gambar KTP</label>
+            <p class="section-help">Pilih file JPG/PNG dari perangkat atau scan langsung menggunakan kamera.</p>
             <div class="ktp-upload-grid">
-              <label class="ktp-upload-card">
-                <input id="ktpFrontUpload" type="file" accept="image/*" capture="environment" />
+              <article class="ktp-upload-card" id="ktpFrontCard">
                 <span class="ktp-side-label">Sisi Depan</span>
                 <img id="ktpFrontThumb" alt="Pratinjau sisi depan" />
-                <span class="upload-hint">Foto / scan sisi depan</span>
-              </label>
-              <label class="ktp-upload-card">
-                <input id="ktpBackUpload" type="file" accept="image/*" capture="environment" />
+                <span class="upload-hint">Belum ada gambar sisi depan</span>
+                <div class="ktp-card-actions">
+                  <label class="btn btn-light btn-small file-action">
+                    <input id="ktpFrontUpload" type="file" accept="image/jpeg,image/png,image/webp,image/*" />
+                    Unggah File
+                  </label>
+                  <button id="scanKtpFrontBtn" class="btn btn-secondary btn-small" type="button">Scan Kamera</button>
+                </div>
+              </article>
+              <article class="ktp-upload-card" id="ktpBackCard">
                 <span class="ktp-side-label">Sisi Belakang</span>
                 <img id="ktpBackThumb" alt="Pratinjau sisi belakang" />
-                <span class="upload-hint">Foto / scan sisi belakang</span>
-              </label>
+                <span class="upload-hint">Belum ada gambar sisi belakang</span>
+                <div class="ktp-card-actions">
+                  <label class="btn btn-light btn-small file-action">
+                    <input id="ktpBackUpload" type="file" accept="image/jpeg,image/png,image/webp,image/*" />
+                    Unggah File
+                  </label>
+                  <button id="scanKtpBackBtn" class="btn btn-secondary btn-small" type="button">Scan Kamera</button>
+                </div>
+              </article>
             </div>
             <div class="button-row">
               <button id="editKtpFrontBtn" class="btn btn-light btn-small" disabled>Rapikan Depan</button>
@@ -333,27 +346,31 @@
     </div>
   </div>
 
-  <div id="bgModal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="bgModalTitle">
-    <div class="modal-card">
-      <div class="modal-head">
-        <div><strong id="bgModalTitle">Hapus Background</strong><small>Flood-fill dari tepi, cleanup mask, dan feathering lokal</small></div>
-        <button id="closeBgModal" class="icon-btn">×</button>
-      </div>
-      <div class="bg-editor-grid">
-        <div class="bg-preview"><canvas id="bgCanvas"></canvas></div>
-        <div class="bg-controls">
-          <label>Sensitivitas
-            <input id="bgSensitivity" type="range" min="20" max="140" value="68" />
-          </label>
-          <label>Warna pengganti
-            <input id="bgReplacement" type="color" value="#d71920" />
-          </label>
-          <label class="check-row"><input id="bgTransparent" type="checkbox" /> Transparan</label>
-          <button id="previewBgRemovalBtn" class="btn btn-secondary">Pratinjau</button>
-          <button id="applyBgRemovalBtn" class="btn btn-primary">Terapkan</button>
-          <div id="bgStatus" class="status-text">Semua proses berlangsung 100% lokal di browser.</div>
-          <small class="muted">Mask dideteksi pada resolusi lebih kecil agar cepat, lalu diperbesar kembali secara halus ke foto kerja.</small>
+  <div id="ktpCameraModal" class="modal hidden no-print camera-modal" role="dialog" aria-modal="true" aria-labelledby="ktpCameraTitle">
+    <div class="modal-card camera-modal-card">
+      <div class="modal-head camera-modal-head">
+        <div>
+          <strong id="ktpCameraTitle">Scan KTP</strong>
+          <small>Posisikan seluruh kartu di dalam kotak panduan</small>
         </div>
+        <button id="closeKtpCamera" class="icon-btn" type="button" aria-label="Tutup kamera">×</button>
+      </div>
+      <div id="ktpCameraStage" class="ktp-camera-stage">
+        <video id="ktpCameraVideo" autoplay muted playsinline></video>
+        <div class="ktp-camera-shade" aria-hidden="true"></div>
+        <div id="ktpCameraGuide" class="ktp-camera-guide" aria-hidden="true">
+          <span class="guide-corner top-left"></span>
+          <span class="guide-corner top-right"></span>
+          <span class="guide-corner bottom-left"></span>
+          <span class="guide-corner bottom-right"></span>
+          <span class="guide-label">Ukuran KTP 85,6 × 53,98 mm</span>
+        </div>
+        <div id="ktpCameraLoading" class="camera-loading">Menyiapkan kamera…</div>
+      </div>
+      <div id="ktpCameraStatus" class="status-text camera-status">Pastikan cahaya cukup dan KTP tidak memantulkan lampu.</div>
+      <div class="camera-actions">
+        <button id="switchKtpCamera" class="btn btn-light" type="button">Ganti Kamera</button>
+        <button id="captureKtpCamera" class="btn btn-primary" type="button" disabled>Ambil Gambar</button>
       </div>
     </div>
   </div>

@@ -1,21 +1,27 @@
 {
-  "javascript_syntax": "passed",
+  "version": "v8",
   "checks": {
-    "locked_orientation_surface": true,
-    "edge_region_growing": true,
-    "hsv_distance": true,
-    "morphological_cleanup": true,
-    "edge_feathering": true,
-    "transparent_png": true,
-    "no_fetch": true,
-    "no_xhr": true,
-    "no_external_script": true
+    "javascript_syntax": true,
+    "duplicate_html_ids": true,
+    "literal_js_selectors_exist": true,
+    "background_removal_removed": true,
+    "separate_file_upload_front_back": true,
+    "camera_scan_buttons": true,
+    "camera_guide_ratio": true,
+    "camera_local_capture": true,
+    "camera_tracks_stopped": true,
+    "cache_version_v8": true,
+    "no_external_script": true,
+    "css_braces_balanced": true
   },
+  "duplicate_ids": [],
+  "missing_literal_selectors": [],
+  "node_stderr": "",
   "files": [
-    ".nojekyll",
-    "README.md",
-    "app.js",
     "index.html",
-    "styles.css"
+    "styles.css",
+    "app.js",
+    "README.md",
+    ".nojekyll"
   ]
 }
